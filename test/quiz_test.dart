@@ -1,5 +1,6 @@
 // Unit tests for the memory practice quiz. All data here is made up for tests only.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifecache/engine/daily_summary.dart';
 import 'package:lifecache/engine/dempster_shafer.dart';
 import 'package:lifecache/engine/evidence.dart';
 import 'package:lifecache/engine/life_event.dart';
@@ -56,5 +57,15 @@ void main() {
 
   test('no proven events means no quiz', () {
     expect(makeQuiz(events.where((e) => e.status != ClaimStatus.proven).toList()), isEmpty);
+  });
+
+  test('nightly summary counts the day, without travel', () {
+    expect(dailySummaryText(events, DateTime(2026, 12, 3)), 'Today: 4 proven, 1 guessed, 1 contradicted');
+    expect(dailySummaryText(events, DateTime(2026, 12, 4)), 'Today: 0 proven, 0 guessed, 0 contradicted');
+  });
+
+  test('summary is scheduled for 9 pm only if 9 pm is still ahead', () {
+    expect(tonightAt(DateTime(2026, 12, 3, 18)), DateTime(2026, 12, 3, 21));
+    expect(tonightAt(DateTime(2026, 12, 3, 21, 5)), isNull);
   });
 }

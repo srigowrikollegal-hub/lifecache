@@ -89,6 +89,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onSelected: (v) {
                   if (v == 'motion') appState.setReduceMotion(!appState.reduceMotion);
                   if (v == 'lock') _toggleLock();
+                  if (v == 'nightly') _toggleNightly();
                   if (v == 'ai') appState.runAi();
                   if (v == 'models') _open(const SetupScreen(fromMenu: true));
                   if (v == 'eval') _open(const EvaluationScreen());
@@ -102,6 +103,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   const PopupMenuItem(value: 'ai', child: Text('Run AI on new photos')),
                   const PopupMenuItem(value: 'models', child: Text('AI models')),
                   CheckedPopupMenuItem(value: 'motion', checked: appState.reduceMotion, child: const Text('Reduce motion')),
+                  CheckedPopupMenuItem(
+                      value: 'nightly', checked: appState.nightlyEnabled, child: const Text('Nightly summary (9 pm)')),
                   CheckedPopupMenuItem(value: 'lock', checked: appState.lockEnabled, child: const Text('Fingerprint lock')),
                 ],
               ),
@@ -155,6 +158,12 @@ class _HomeScreenState extends State<HomeScreen> {
         : appState.lockEnabled
             ? 'Fingerprint lock is on'
             : 'Fingerprint lock is off';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
+
+  Future<void> _toggleNightly() async {
+    final msg = await appState.setNightly(!appState.nightlyEnabled);
+    if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 

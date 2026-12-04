@@ -8,6 +8,7 @@ import 'data/database.dart';
 import 'engine/life_event.dart';
 import 'engine/translation_check.dart';
 import 'ingest/ingest_service.dart';
+import 'notify/notification_service.dart';
 
 /// The app's shared state. Screens listen to it with ListenableBuilder.
 /// One global instance keeps things simple: `appState`.
@@ -28,6 +29,8 @@ class AppState extends ChangeNotifier {
   bool reduceMotion = false;
   bool ready = false;
   AnswerLanguage answerLanguage = AnswerLanguage.english; // language of Ask answers
+  bool nightlyEnabled = false; // 9 pm "Today: X proven..." notification
+  final notifications = NotificationService();
   bool lockEnabled = false; // fingerprint lock turned on in the menu
   bool locked = false; // true until the user unlocks
   String lockError = '';
@@ -53,6 +56,13 @@ class AppState extends ChangeNotifier {
     answerLanguage = AnswerLanguage.values.where((l) => l.name == lang).firstOrNull ?? AnswerLanguage.english;
     locked = lockEnabled;
     events = await db.loadEvents();
+    nightlyEnabled = (await db.getSetting('nightly')) == '1';
+    try {
+      await notifications.init();
+      if (nightlyEnabled) await notifications.scheduleTonight(events);
+    } catch (e) {
+      debugPrint('Notifications unavailable: $e');
+    }
     // Open on the most recent day that has events.
     if (events.isNotEmpty) selectedDay = _dayOf(events.last.start);
     ready = true;
@@ -103,6 +113,7 @@ class AppState extends ChangeNotifier {
       final result = await ingest.scan(onProgress: setStatus);
       setStatus('Building timeline...');
       events = await ingest.rebuildEvents();
+      _updateNightly();
       if (events.isNotEmpty && dayEvents.isEmpty) selectedDay = _dayOf(events.last.start);
       // Then read the new photos with on-device AI (can be stopped).
       await _perceive();
@@ -132,6 +143,7 @@ class AppState extends ChangeNotifier {
       if (n > 0 || ai.hasEmbedder) {
         setStatus('Updating timeline...');
         events = await ingest.rebuildEvents(); // captions + embeddings improve clusters and titles
+        _updateNightly();
       }
     } catch (e) {
       ai.lastError = 'AI step failed: $e';
@@ -150,6 +162,7 @@ class AppState extends ChangeNotifier {
   /// Recompute events from what is in the database (e.g. after AI captions).
   Future<void> rebuild() async {
     events = await ingest.rebuildEvents();
+    _updateNightly();
     notifyListeners();
   }
 
@@ -216,6 +229,28 @@ class AppState extends ChangeNotifier {
     answerLanguage = l;
     await db.setSetting('answer_language', l.name);
     notifyListeners();
+  }
+
+  /// Refresh tonight's summary with the newest counts (if the user turned it on).
+  void _updateNightly() {
+    if (nightlyEnabled) notifications.scheduleTonight(events).catchError((Object e) => debugPrint('$e'));
+  }
+
+  /// Turn the nightly summary on (asks for notification permission) or off.
+  /// Returns a message for the user.
+  Future<String> setNightly(bool on) async {
+    if (on && !await notifications.requestPermission()) {
+      return 'Notifications are blocked. Allow them in Android settings to get the nightly summary.';
+    }
+    nightlyEnabled = on;
+    await db.setSetting('nightly', on ? '1' : '0');
+    if (on) {
+      await notifications.scheduleTonight(events);
+    } else {
+      await notifications.cancel();
+    }
+    notifyListeners();
+    return on ? 'Nightly summary on: you will get it at 9 pm.' : 'Nightly summary off';
   }
 
   Future<void> setReduceMotion(bool on) async {
