@@ -14,6 +14,8 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 | 6. Sunset scroll, Pour fill, Reduce Motion | Done | analyze + build |
 | 7. Evaluation + Benchmark screens | Done | analyze + build; metrics unit-tested |
 | 8. Extras (voice notes) | **Not done** | blocked: see Problems |
+| Session 2 extras E1-E8 (your list of 9, voice skipped) | Done in code | analyze clean, `flutter test`: **68 tests pass**, debug APK builds; **none tested on the phone yet** |
+| E9. README | Done | `README.md` |
 
 **Your phone was not connected during this session, so nothing after step 1 has run on the phone.** Every step compiles into a debug APK, and the pure-Dart parts are unit tested. Plugin behaviour (permissions, photo reading, model download, Gemma inference) is untested on a real device.
 
@@ -21,7 +23,7 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 1. Run it on the phone and fix what breaks (see "Phone testing" below). Most likely problem spots: model download, loading Gemma 4 E2B on the GPU, ML Kit on HEIC photos.
 2. Fill in real numbers: run Benchmark (N = 10, 25, 50) and do Evaluation marks on real days. Tune the two guessed thresholds with your marks: verifier similarity 0.5 (`lib/engine/claim_verifier.dart`) and clustering caption similarity 0.35 (`lib/engine/clustering.dart`).
 3. Decide on the Flutter upgrade (unblocks flutter_gemma 1.x / flutter_edge_ai and the speech extra).
-4. README with the package/model disclosure list below.
+4. ~~README~~ done (`README.md`). Keep its package/model tables in sync if anything changes.
 5. Optional: unit tests for `describeEvidence`/`buildPrompt`; a widget test (needs a fake database).
 
 ## Step log
@@ -81,6 +83,7 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 - **E6. Memory practice quiz.** Menu > Memory practice. Up to 5 multiple-choice questions built by plain code (no AI) from PROVEN, non-travel events with a real title ("3 photos" style titles are skipped): "When did X happen?" (real start time vs ±1-2 h), "Which came first?" (two events the same day), "What happened at HH:MM?" (titles of other proven events as wrong options). GUESSED/CONTRADICTED events never appear, not even as wrong options. After each answer it shows the proving evidence IDs. Scores are saved in a new `quiz_scores` table and listed as history. `lib/engine/quiz.dart`, `lib/ui/quiz_screen.dart`, 4 new tests (64 total pass).
 - **E7. Nightly summary notification.** Menu > Nightly summary (9 pm), off by default; turning it on asks for Android's notification permission. A local notification "Today: X proven, Y guessed, Z contradicted" is scheduled for 21:00. It counts real (non-travel) events and is re-scheduled with fresh counts after every scan / AI run / rebuild and at app start. Honest limit: the counts are as of the last time the app updated the timeline that day (no background job re-scans at night); if 21:00 has passed, nothing is scheduled until the next day's open/scan. Uses inexact scheduling, so no exact-alarm permission is needed (it may arrive a few minutes late). Android setup: POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, the plugin's two receivers, core library desugaring (desugar_jdk_libs 2.1.4). `lib/notify/notification_service.dart`, `lib/engine/daily_summary.dart`, 2 new tests (66 total pass), debug APK builds.
 - **E8. Caregiver PDF.** Menu > Caregiver PDF (this day) opens a preview of exactly what will be in the PDF: the selected day's PROVEN, non-travel events with time, title, belief % and evidence types. No photos and no GPS coordinates. The PDF is only built and handed to Android's share sheet when you tap **Share PDF** (file goes to the app's private cache folder first). `lib/export/caregiver_pdf.dart`, `lib/ui/caregiver_screen.dart`. Limit: the PDF's built-in font is Latin-only, so Hindi/Kannada titles show as "?" (shaping Indic scripts in PDFs needs a font + shaping engine; future work). Package note: `pdf` is pinned to 3.11.3 because 3.12 pulls `image` 4.11, which fails to compile with the `archive` version allowed here, and 3.13 needs a newer Dart (no Flutter upgrade). 2 new tests (68 total pass), debug APK builds.
+- **E9. README.** `README.md`: problem, what the app does, architecture diagram, build steps, every package and model with versions, AI tools used (Claude Code as coding assistant; the app itself only uses on-device AI), honesty rules, known limits, and the roadmap (smartwatch data, messages and email with consent, iOS, encrypted backup, caregiver dashboard, memory-clinic pilot).
 
 ## Decisions
 - **Plugins stay on the main isolate; only the engine runs in a background isolate.** photo_manager, device_calendar, ML Kit and flutter_gemma do their heavy work in native threads already, and several need the app's Activity (permission dialogs). Running them from a background isolate is risky and I could not test it on your phone. The pure-Dart engine (the CPU-heavy Dart part) runs in `Isolate.run`. If judges ask: "native work is off the UI thread, Dart maths is in a background isolate".
