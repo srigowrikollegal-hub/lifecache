@@ -17,7 +17,25 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 - Files: `evidence.dart`, `geo.dart` (haversine, cosine), `clustering.dart` (ST-DBSCAN), `dempster_shafer.dart`, `contradictions.dart`, `gaps.dart`, `life_event.dart` (events + Why data), `fact_engine.dart` (runs it all), `claim_verifier.dart`, `date_parser.dart`.
 - `flutter test` was blocked by Smart App Control in the earlier session, but it ran fine this time (no workaround used).
 
+### Step 3: Systems (done)
+- `lib/data/database.dart`: one SQLite file with tables `evidence` (indexed on time), `events` (indexed on start), `verifier_results`, `eval_marks`, `benchmark_runs`, `settings`.
+- `lib/ingest/ingest_service.dart`: reads photos (photo_manager, with GPS via `latlngAsync`) and calendar entries (device_calendar) for the last 30 days.
+- Incremental: each item's id is stored as `source_key` (UNIQUE), so known items are skipped. After the first scan, only items newer than the last scan (minus 1 day for late-synced photos) are read.
+- The fact engine runs in a background isolate (`Isolate.run`) after every scan.
+
+### Step 4: Basic UI (done)
+- `lib/ui/home_screen.dart`: day header (prev/next day, "X of Y events proven"), timeline of event cards, Scan button, empty state.
+- `lib/ui/event_card.dart`: PROVEN solid border, GUESSED dashed border + chip, CONTRADICTED thick red border + reason.
+- `lib/ui/event_sheet.dart`: tap a card for the evidence drawer (thumbnail, source, mass, caption, labels, OCR text) and `lib/ui/why_panel.dart` (belief/plausibility bar, each source's mass, each combination step, contradictions, travel note).
+- State: one `AppState` ChangeNotifier (`lib/app_state.dart`) used with ListenableBuilder. No extra state package.
+
 ## Decisions
+- **Plugins stay on the main isolate; only the engine runs in a background isolate.** photo_manager, device_calendar, ML Kit and flutter_gemma do their heavy work in native threads already, and several need the app's Activity (permission dialogs). Running them from a background isolate is risky and I could not test it on your phone. The pure-Dart engine (the CPU-heavy Dart part) runs in `Isolate.run`. If judges ask: "native work is off the UI thread, Dart maths is in a background isolate".
+- **WRITE_CALENDAR permission added**: the device_calendar plugin refuses to read unless both READ and WRITE are granted. LifeCache never writes to the calendar. Android shows a single "Calendar" permission dialog for both.
+- **All-day calendar entries are skipped** (birthdays, holidays have no real time and would attach to random photos).
+- **Screenshots** are detected by folder or file name containing "screenshot".
+- **GPS 0,0** is treated as "no GPS".
+- **Scan window**: last 30 days, so the first scan stays fast.
 - **ST-DBSCAN with minPts = 1**: a single photo is still an event, so there is no "noise" class. Clusters = groups joined by neighbour links.
 - **Items without GPS** join a cluster by time only (we can't judge distance). If BOTH items have embeddings, cosine similarity must be >= 0.35 to be neighbours (splits unrelated things at the same time and place). 0.35 is a starting guess: tune it with the Evaluation screen.
 - **Calendar** entries attach to the cluster with the most time overlap. If none overlap, the calendar entry becomes its own event (belief 0.3, so GUESSED: "planned, no proof").

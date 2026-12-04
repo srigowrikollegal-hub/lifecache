@@ -43,6 +43,7 @@ class EvidenceItem {
   final List<double>? embedding; // semantic vector, null until computed
   final double reliability; // DS mass for "happened"
   final bool isSample; // true only for dev SAMPLE data, never used in results
+  final String sourceKey; // photo asset id or calendar key, used to show the photo
 
   EvidenceItem({
     required this.id,
@@ -57,6 +58,7 @@ class EvidenceItem {
     this.embedding,
     double? reliability,
     this.isSample = false,
+    this.sourceKey = '',
   }) : reliability = reliability ?? defaultReliability[source]!;
 
   /// The ID users see and the AI must cite, e.g. "E12".
@@ -90,6 +92,7 @@ class EvidenceItem {
       embedding: embedding ?? this.embedding,
       reliability: reliability,
       isSample: isSample,
+      sourceKey: sourceKey,
     );
   }
 }
