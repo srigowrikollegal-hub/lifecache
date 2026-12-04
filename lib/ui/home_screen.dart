@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../engine/life_event.dart';
 import 'ask_screen.dart';
+import 'effects/pour_glass.dart';
+import 'effects/sunset_sky.dart';
 import 'event_card.dart';
 import 'event_sheet.dart';
 import 'format.dart';
@@ -18,6 +20,34 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   final _scroll = ScrollController();
+  final _skyHour = ValueNotifier<double>(12); // time of day shown by the sky
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_updateSky);
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    _skyHour.dispose();
+    super.dispose();
+  }
+
+  /// Sunset scroll: find the card at the top (cards have a fixed height) and
+  /// blend its start time with the next card's, so the sky moves smoothly.
+  void _updateSky() {
+    final events = appState.dayEvents;
+    if (events.isEmpty) return;
+    final pos = _scroll.hasClients ? _scroll.offset / cardExtent : 0.0;
+    final i = pos.floor().clamp(0, events.length - 1);
+    final next = (i + 1).clamp(0, events.length - 1);
+    final f = (pos - i).clamp(0.0, 1.0);
+    double hourOf(DateTime t) => t.hour + t.minute / 60;
+    final a = hourOf(events[i].start), b = hourOf(events[next].start);
+    _skyHour.value = a + (b - a) * f;
+  }
 
   Future<void> _scan() async {
     final messenger = ScaffoldMessenger.of(context);
@@ -41,6 +71,8 @@ class _HomeScreenState extends State<HomeScreen> {
       listenable: appState,
       builder: (context, _) {
         final events = appState.dayEvents;
+        // After a day change, point the sky at the first visible event.
+        WidgetsBinding.instance.addPostFrameCallback((_) => _updateSky());
         return Scaffold(
           appBar: AppBar(
             title: const Text('LifeCache'),
@@ -83,14 +115,14 @@ class _HomeScreenState extends State<HomeScreen> {
               Expanded(
                 child: events.isEmpty
                     ? _EmptyState(onScan: appState.busy ? null : _scan)
-                    : ListView.builder(
+                    : _withSky(ListView.builder(
                         controller: _scroll,
                         itemExtent: cardExtent,
-                        padding: const EdgeInsets.only(bottom: 96),
+                        padding: const EdgeInsets.only(top: 8, bottom: 96),
                         itemCount: events.length,
                         itemBuilder: (context, i) =>
                             EventCard(event: events[i], onTap: () => showEventSheet(context, events[i])),
-                      ),
+                      )),
               ),
             ],
           ),
@@ -105,6 +137,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
+
+  /// Put the sunset sky behind the timeline, unless Reduce Motion is on.
+  Widget _withSky(Widget list) {
+    if (appState.reduceMotion) return list;
+    return ValueListenableBuilder<double>(
+      valueListenable: _skyHour,
+      builder: (context, hour, child) => SunsetSky(hour: hour, child: child!),
+      child: list,
+    );
+  }
 }
 
 /// Day picker plus how much of the day is proven.
@@ -122,6 +164,9 @@ class _DayHeader extends StatelessWidget {
         children: [
           IconButton(
               tooltip: 'Previous day', onPressed: () => appState.stepDay(-1), icon: const Icon(Icons.chevron_left)),
+          // Pour fill: the glass level is the share of PROVEN events today.
+          PourGlass(level: appState.provenShare, animate: !appState.reduceMotion, size: const Size(40, 52)),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(children: [
               Text(fmtDay(appState.selectedDay), style: Theme.of(context).textTheme.titleLarge),
