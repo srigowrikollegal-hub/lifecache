@@ -1,6 +1,7 @@
 // Unit tests for the memory practice quiz. All data here is made up for tests only.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifecache/engine/daily_summary.dart';
+import 'package:lifecache/export/caregiver_pdf.dart';
 import 'package:lifecache/engine/dempster_shafer.dart';
 import 'package:lifecache/engine/evidence.dart';
 import 'package:lifecache/engine/life_event.dart';
@@ -67,5 +68,16 @@ void main() {
   test('summary is scheduled for 9 pm only if 9 pm is still ahead', () {
     expect(tonightAt(DateTime(2026, 12, 3, 18)), DateTime(2026, 12, 3, 21));
     expect(tonightAt(DateTime(2026, 12, 3, 21, 5)), isNull);
+  });
+
+  test('caregiver PDF has only the PROVEN events of the day and is a real PDF', () async {
+    final rows = caregiverEvents(events, DateTime(2026, 12, 3));
+    expect(rows.map((e) => e.key), ['ev_1', 'ev_2', 'ev_3', 'ev_7']);
+    final bytes = await buildCaregiverPdf(events, DateTime(2026, 12, 3), now: DateTime(2026, 12, 3, 22));
+    expect(String.fromCharCodes(bytes.take(4)), '%PDF');
+  });
+
+  test('non-Latin text becomes ? in the PDF instead of empty boxes', () {
+    expect(pdfSafe('Café ಸಭೆ'), 'Café ???'); // 3 Kannada code points
   });
 }
