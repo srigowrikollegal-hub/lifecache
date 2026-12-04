@@ -1,0 +1,135 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../engine/life_event.dart';
+import 'event_card.dart';
+import 'event_sheet.dart';
+import 'format.dart';
+
+/// The main screen: one day's timeline of event cards.
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  final _scroll = ScrollController();
+
+  Future<void> _scan() async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final r = await appState.scan();
+      if (r == null) return;
+      final notes = [
+        '${r.newPhotos} new photos, ${r.newCalendar} new calendar entries',
+        if (!r.photoPermission) 'no photo permission',
+        if (!r.calendarPermission) 'no calendar permission',
+      ];
+      messenger.showSnackBar(SnackBar(content: Text(notes.join(' · '))));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text('Scan failed: $e')));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final events = appState.dayEvents;
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('LifeCache'),
+            actions: [
+              IconButton(
+                tooltip: 'Scan phone for new photos and calendar',
+                onPressed: appState.busy ? null : _scan,
+                icon: const Icon(Icons.refresh),
+              ),
+              PopupMenuButton<String>(
+                onSelected: (v) {
+                  if (v == 'motion') appState.setReduceMotion(!appState.reduceMotion);
+                },
+                itemBuilder: (_) => [
+                  CheckedPopupMenuItem(value: 'motion', checked: appState.reduceMotion, child: const Text('Reduce motion')),
+                ],
+              ),
+            ],
+          ),
+          body: Column(
+            children: [
+              _DayHeader(events: events),
+              if (appState.busy) LinearProgressIndicator(semanticsLabel: appState.status),
+              if (appState.busy)
+                Padding(padding: const EdgeInsets.all(8), child: Text(appState.status)),
+              Expanded(
+                child: events.isEmpty
+                    ? _EmptyState(onScan: appState.busy ? null : _scan)
+                    : ListView.builder(
+                        controller: _scroll,
+                        itemExtent: cardExtent,
+                        padding: const EdgeInsets.only(bottom: 96),
+                        itemCount: events.length,
+                        itemBuilder: (context, i) =>
+                            EventCard(event: events[i], onTap: () => showEventSheet(context, events[i])),
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// Day picker plus how much of the day is proven.
+class _DayHeader extends StatelessWidget {
+  const _DayHeader({required this.events});
+  final List<LifeEvent> events;
+
+  @override
+  Widget build(BuildContext context) {
+    final real = events.where((e) => !e.isTravel).toList();
+    final proven = real.where((e) => e.status == ClaimStatus.proven).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      child: Row(
+        children: [
+          IconButton(
+              tooltip: 'Previous day', onPressed: () => appState.stepDay(-1), icon: const Icon(Icons.chevron_left)),
+          Expanded(
+            child: Column(children: [
+              Text(fmtDay(appState.selectedDay), style: Theme.of(context).textTheme.titleLarge),
+              Text(real.isEmpty ? 'No events' : '$proven of ${real.length} events proven (${pct(appState.provenShare)})'),
+            ]),
+          ),
+          IconButton(tooltip: 'Next day', onPressed: () => appState.stepDay(1), icon: const Icon(Icons.chevron_right)),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState({required this.onScan});
+  final VoidCallback? onScan;
+
+  @override
+  Widget build(BuildContext context) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Icon(Icons.photo_library_outlined, size: 56),
+          const SizedBox(height: 12),
+          const Text('LifeCache rebuilds your days from photos, screenshots and calendar entries. '
+              'Everything stays on this phone.', textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          FilledButton.icon(onPressed: onScan, icon: const Icon(Icons.search), label: const Text('Scan my phone')),
+        ]),
+      ),
+    );
+  }
+}
