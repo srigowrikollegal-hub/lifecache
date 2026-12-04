@@ -1,5 +1,6 @@
 package com.srigowri.lifecache
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FragmentActivity is needed by local_auth to show the fingerprint dialog.
+class MainActivity : FlutterFragmentActivity()

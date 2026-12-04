@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:photo_manager/photo_manager.dart';
 
+import '../app_state.dart';
 import '../engine/evidence.dart';
 import '../engine/life_event.dart';
 import 'format.dart';
@@ -36,10 +37,38 @@ void showEventSheet(BuildContext context, LifeEvent event) {
           Text('Evidence (${event.items.length})', style: Theme.of(context).textTheme.titleMedium),
           if (event.items.isEmpty) const Text('None. This event was inferred from a gap.'),
           for (final item in event.items) EvidenceTile(item: item),
+          if (!event.isTravel) ...[
+            const SizedBox(height: 24),
+            OutlinedButton.icon(
+              onPressed: () => _confirmForget(context, event),
+              icon: const Icon(Icons.delete_forever_outlined),
+              label: const Text('Forget this event'),
+            ),
+          ],
         ],
       ),
     ),
   );
+}
+
+/// Ask first, then delete the event's evidence, embeddings and AI sentences.
+Future<void> _confirmForget(BuildContext context, LifeEvent event) async {
+  final yes = await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('Forget this event?'),
+      content: Text('LifeCache will delete its ${event.items.length} evidence links, their AI text and '
+          'embeddings, and any AI answers that cited them. Your photos and calendar are not touched. '
+          'This cannot be undone.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Forget')),
+      ],
+    ),
+  );
+  if (yes != true || !context.mounted) return;
+  Navigator.pop(context); // close the drawer
+  await appState.forget(event);
 }
 
 /// One evidence item: thumbnail, source, time and what the AI read in it.

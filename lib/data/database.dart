@@ -19,8 +19,15 @@ class AppDatabase {
   static Future<AppDatabase> open() async {
     if (_instance != null) return _instance!;
     final path = p.join(await getDatabasesPath(), 'lifecache.db');
-    final db = await openDatabase(path, version: 1, onCreate: _create);
+    final db = await openDatabase(path, version: 1, onCreate: _create, onOpen: _addExtraTables);
     return _instance = AppDatabase._(db);
+  }
+
+  /// Tables added after version 1. "IF NOT EXISTS" makes this safe on every open.
+  static Future<void> _addExtraTables(Database db) async {
+    // Source keys the user asked us to forget, so a later scan never re-adds them.
+    // Only the photo/calendar key is kept, no content.
+    await db.execute('CREATE TABLE IF NOT EXISTS forgotten(source_key TEXT PRIMARY KEY, created INTEGER NOT NULL)');
   }
 
   static Future<void> _create(Database db, int version) async {
@@ -125,9 +132,42 @@ class AppDatabase {
     return id != 0;
   }
 
+  /// Keys the scan must skip: ones we already have, plus ones the user forgot.
   Future<Set<String>> knownSourceKeys() async {
     final rows = await db.query('evidence', columns: ['source_key']);
-    return {for (final r in rows) r['source_key'] as String};
+    final gone = await db.query('forgotten', columns: ['source_key']);
+    return {for (final r in [...rows, ...gone]) r['source_key'] as String};
+  }
+
+  /// "Forget this event": deletes its evidence rows (with their embeddings),
+  /// the event row, every stored AI sentence that cited this evidence, and
+  /// evaluation marks on them. Remembers only the source keys so a re-scan skips them.
+  Future<void> forgetEvent(String eventKey, List<int> evidenceIds) async {
+    if (evidenceIds.isEmpty) return;
+    final labels = {for (final id in evidenceIds) 'E$id'};
+    final marks = List.filled(evidenceIds.length, '?').join(',');
+    final now = DateTime.now().millisecondsSinceEpoch;
+
+    // Verifier sentences that cite any of these items.
+    final sentenceIds = [
+      for (final (id, _, check) in await verifierResults())
+        if (check.cited.any(labels.contains)) id,
+    ];
+
+    await db.transaction((txn) async {
+      final keys = await txn.query('evidence', columns: ['source_key'], where: 'id IN ($marks)', whereArgs: evidenceIds);
+      for (final k in keys) {
+        await txn.insert('forgotten', {'source_key': k['source_key'], 'created': now},
+            conflictAlgorithm: ConflictAlgorithm.replace);
+      }
+      await txn.delete('evidence', where: 'id IN ($marks)', whereArgs: evidenceIds);
+      await txn.delete('events', where: 'key = ?', whereArgs: [eventKey]);
+      await txn.delete('eval_marks', where: 'target_type = ? AND target_key = ?', whereArgs: ['event', eventKey]);
+      for (final id in sentenceIds) {
+        await txn.delete('verifier_results', where: 'id = ?', whereArgs: [id]);
+        await txn.delete('eval_marks', where: 'target_type = ? AND target_key = ?', whereArgs: ['sentence', '$id']);
+      }
+    });
   }
 
   /// Save AI perception results for one item. [level] 1 = OCR + labels, 2 = also caption.

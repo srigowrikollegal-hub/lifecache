@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:local_auth/local_auth.dart';
 
 import 'ai/ai_service.dart';
 import 'ai/ask_service.dart';
@@ -25,6 +26,10 @@ class AppState extends ChangeNotifier {
   String status = ''; // short message shown while busy
   bool reduceMotion = false;
   bool ready = false;
+  bool lockEnabled = false; // fingerprint lock turned on in the menu
+  bool locked = false; // true until the user unlocks
+  String lockError = '';
+  final _auth = LocalAuthentication();
 
   static DateTime _dayOf(DateTime t) => DateTime(t.year, t.month, t.day);
 
@@ -41,6 +46,8 @@ class AppState extends ChangeNotifier {
     asker = AskService(db, ai);
     setupDone = (await db.getSetting('setup_done')) == '1';
     reduceMotion = (await db.getSetting('reduce_motion')) == '1';
+    lockEnabled = (await db.getSetting('lock')) == '1';
+    locked = lockEnabled;
     events = await db.loadEvents();
     // Open on the most recent day that has events.
     if (events.isNotEmpty) selectedDay = _dayOf(events.last.start);
@@ -140,6 +147,53 @@ class AppState extends ChangeNotifier {
   Future<void> rebuild() async {
     events = await ingest.rebuildEvents();
     notifyListeners();
+  }
+
+  /// Show the phone's fingerprint / face / PIN dialog. True if it passed.
+  Future<bool> _checkUser(String reason) async {
+    try {
+      if (!await _auth.isDeviceSupported()) {
+        lockError = 'This phone has no screen lock set up.';
+        return false;
+      }
+      return await _auth.authenticate(localizedReason: reason);
+    } catch (e) {
+      lockError = 'Unlock failed: $e';
+      return false;
+    }
+  }
+
+  Future<void> unlock() async {
+    lockError = '';
+    if (await _checkUser('Unlock LifeCache')) locked = false;
+    notifyListeners();
+  }
+
+  /// Lock again when the app goes to the background (only if the lock is on).
+  void relock() {
+    if (lockEnabled && !locked) {
+      locked = true;
+      notifyListeners();
+    }
+  }
+
+  /// Turn the lock on or off. Needs a successful fingerprint check either way.
+  Future<void> setLock(bool on) async {
+    lockError = '';
+    if (!await _checkUser(on ? 'Turn on app lock' : 'Turn off app lock')) {
+      notifyListeners();
+      return;
+    }
+    lockEnabled = on;
+    await db.setSetting('lock', on ? '1' : '0');
+    notifyListeners();
+  }
+
+  /// "Forget this event": delete its evidence, embeddings, AI sentences and
+  /// rows, then rebuild the timeline. A later scan will not add them back.
+  Future<void> forget(LifeEvent e) async {
+    await db.forgetEvent(e.key, e.evidenceIds);
+    await rebuild();
   }
 
   Future<void> setReduceMotion(bool on) async {

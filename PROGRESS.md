@@ -75,6 +75,7 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 ### Extras (session 2, your list of 9; voice skipped, Flutter not upgraded)
 - **E1. Why panel shows verifier results.** The event drawer now lists every stored AI sentence that cited any of the event's evidence, with its status (PROVEN / GUESSED / REMOVED), similarity, cited IDs, the question asked, and the verifier's reasons (`VerifierSection` in `lib/ui/why_panel.dart`).
 - **E2. Burst de-duplication.** Inside an event, shots of the same source taken within 60 s of the burst's first shot (and within 50 m if both have GPS, and caption-embedding cosine >= 0.9 if both have embeddings) count once in Dempster-Shafer. Duplicates stay visible as evidence; the Why panel says "E2, E3 counted once with E1". Calendar and user-confirmed items are never merged. `lib/engine/burst.dart`, 5 new unit tests (51 total pass). Also added the `userConfirmed` source (mass 0.95) for E4.
+- **E3. Privacy.** (a) *Fingerprint lock*: menu > Fingerprint lock (needs a passing fingerprint/PIN check to turn on or off). When on, a lock screen covers every page at launch and whenever the app is hidden; it uses the phone's own biometric dialog via `local_auth` (`lib/ui/lock_screen.dart`). MainActivity is now a `FlutterFragmentActivity` and the manifest has `USE_BIOMETRIC`. (b) *Forget this event*: button at the bottom of the event drawer, with a confirm dialog. In one transaction it deletes the event's evidence rows (their OCR text, captions and embeddings live in those rows), the event row, every stored AI sentence citing that evidence, and evaluation marks on them (`AppDatabase.forgetEvent`). Only the photo/calendar source keys are kept in a new `forgotten` table, so the next scan skips them. Photos and calendar entries on the phone are never touched. New tables are added with `CREATE TABLE IF NOT EXISTS` on open, so existing installs keep their data. Not done: the launch theme is not AppCompat; local_auth says that can crash on Android 8 and below only (your phone is Android 17). Analyze clean, 51 tests pass, debug APK builds. Not tested on the phone yet.
 
 ## Decisions
 - **Plugins stay on the main isolate; only the engine runs in a background isolate.** photo_manager, device_calendar, ML Kit and flutter_gemma do their heavy work in native threads already, and several need the app's Activity (permission dialogs). Running them from a background isolate is risky and I could not test it on your phone. The pure-Dart engine (the CPU-heavy Dart part) runs in `Isolate.run`. If judges ask: "native work is off the UI thread, Dart maths is in a background isolate".
@@ -121,9 +122,11 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 9. Menu > **Evaluation**: mark some events and answer sentences ✓/✗ and check that the numbers update.
 10. Menu > **Benchmark**: run N = 10 (captions off), then with captions on. These are the real numbers for your slides.
 11. If something crashes, copy the red error lines from the `flutter run` terminal (they don't include your photos) and send them to me. Things to watch: a GPU load error (the app retries on CPU automatically; the error shows under the header), the download stopping after ~9 minutes, and "Scan failed".
+12. Extras: menu > **Fingerprint lock** on, press Home, reopen: the lock screen should ask for your fingerprint. Open an event > **Forget this event** > Forget: the card disappears and does not come back after a re-scan.
 
 ## Packages and models used (for README disclosure)
 Packages (pub.dev):
+- local_auth 3.0.2: fingerprint / phone-PIN app lock (E3)
 - sqflite 2.4.2+1, path 1.9.1: local SQLite database
 - photo_manager 3.12.0: read photos, time and GPS
 - device_calendar 4.3.3: read calendar entries

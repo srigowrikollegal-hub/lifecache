@@ -87,6 +87,7 @@ class _HomeScreenState extends State<HomeScreen> {
               PopupMenuButton<String>(
                 onSelected: (v) {
                   if (v == 'motion') appState.setReduceMotion(!appState.reduceMotion);
+                  if (v == 'lock') _toggleLock();
                   if (v == 'ai') appState.runAi();
                   if (v == 'models') _open(const SetupScreen(fromMenu: true));
                   if (v == 'eval') _open(const EvaluationScreen());
@@ -98,6 +99,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const PopupMenuItem(value: 'ai', child: Text('Run AI on new photos')),
                   const PopupMenuItem(value: 'models', child: Text('AI models')),
                   CheckedPopupMenuItem(value: 'motion', checked: appState.reduceMotion, child: const Text('Reduce motion')),
+                  CheckedPopupMenuItem(value: 'lock', checked: appState.lockEnabled, child: const Text('Fingerprint lock')),
                 ],
               ),
             ],
@@ -140,6 +142,17 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       },
     );
+  }
+
+  Future<void> _toggleLock() async {
+    await appState.setLock(!appState.lockEnabled);
+    if (!mounted) return;
+    final msg = appState.lockError.isNotEmpty
+        ? appState.lockError
+        : appState.lockEnabled
+            ? 'Fingerprint lock is on'
+            : 'Fingerprint lock is off';
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
   void _open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
