@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../engine/claim_verifier.dart';
 import '../engine/evidence.dart';
 import '../engine/life_event.dart';
+import '../engine/translation_check.dart';
 import 'event_sheet.dart';
 import 'format.dart';
 
@@ -32,7 +33,7 @@ class _AskScreenState extends State<AskScreen> {
     });
     AskResult r;
     try {
-      r = await appState.asker.ask(q);
+      r = await appState.asker.ask(q, language: appState.answerLanguage);
     } catch (e) {
       r = AskResult(
           question: q, window: null, evidence: const [], answer: '', checks: const [], timingsMs: const {},
@@ -72,6 +73,18 @@ class _AskScreenState extends State<AskScreen> {
             ),
           ),
           const SizedBox(height: 8),
+          // Answer language. The check always runs on the English answer first.
+          SegmentedButton<AnswerLanguage>(
+            segments: [
+              for (final l in AnswerLanguage.values) ButtonSegment(value: l, label: Text(languageName(l))),
+            ],
+            selected: {appState.answerLanguage},
+            onSelectionChanged: (v) {
+              appState.setAnswerLanguage(v.first); // saved for next time
+              setState(() {});
+            },
+          ),
+          const SizedBox(height: 8),
           const Text('AI writes, maths checks: each sentence is checked against the evidence it cites.'),
           if (_thinking) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
           if (r != null) ..._resultView(r),
@@ -87,10 +100,18 @@ class _AskScreenState extends State<AskScreen> {
     final removed = r.checks.where((c) => c.removed).toList();
     return [
       const SizedBox(height: 16),
+      if (r.englishQuestion != null) Text('Question in English: ${r.englishQuestion}', style: t.bodySmall),
       if (r.window != null) Text('Looking at ${fmtDay(r.window!.start)}', style: t.labelLarge),
       if (r.error != null)
         Padding(padding: const EdgeInsets.only(top: 8), child: Text(r.error!, style: TextStyle(color: Theme.of(context).colorScheme.error))),
-      for (final c in kept) _SentenceView(check: c, evidence: byLabel, onEvidence: _openEvidence),
+      for (final c in kept)
+        _SentenceView(
+          check: c,
+          evidence: byLabel,
+          onEvidence: _openEvidence,
+          shown: r.translations[r.checks.indexOf(c)],
+          note: r.translationNotes[r.checks.indexOf(c)],
+        ),
       if (removed.isNotEmpty)
         TextButton(
           onPressed: () => setState(() => _showRemoved = !_showRemoved),
@@ -115,8 +136,11 @@ class _AskScreenState extends State<AskScreen> {
 
 /// One answer sentence: coloured by status, with tappable evidence chips and the reasons.
 class _SentenceView extends StatelessWidget {
-  const _SentenceView({required this.check, required this.evidence, required this.onEvidence});
+  const _SentenceView(
+      {required this.check, required this.evidence, required this.onEvidence, this.shown, this.note});
   final SentenceCheck check;
+  final String? shown; // translated text, if any (the English below is what was verified)
+  final String? note; // why a translation was rejected
   final Map<String, EvidenceItem> evidence;
   final void Function(EvidenceItem) onEvidence;
 
@@ -137,7 +161,10 @@ class _SentenceView extends StatelessWidget {
         children: [
           Row(children: [StatusChip(status), const Spacer()]),
           const SizedBox(height: 6),
-          Text(check.claim, style: Theme.of(context).textTheme.bodyLarge),
+          Text(shown ?? check.claim, style: Theme.of(context).textTheme.bodyLarge),
+          if (shown != null)
+            Text('Verified English: ${check.claim}', style: Theme.of(context).textTheme.bodySmall),
+          if (note != null) Text(note!, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 6),
           Wrap(spacing: 6, children: [
             for (final id in check.cited)

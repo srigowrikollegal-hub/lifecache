@@ -2,6 +2,7 @@
 // (word counting over a fixed vocabulary) so tests need no AI model.
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lifecache/engine/claim_verifier.dart';
+import 'package:lifecache/engine/translation_check.dart';
 import 'package:lifecache/engine/evidence.dart';
 import 'package:lifecache/engine/life_event.dart';
 
@@ -91,6 +92,22 @@ void main() {
       final back = SentenceCheck.fromJson(r.toJson());
       expect(back.status, r.status);
       expect(back.cited, ['E1']);
+    });
+  });
+
+  group('translation check (answers in Hindi / Kannada)', () {
+    const en = 'You gave the talk at 10:30 am in Hall 2 [E4, E7].';
+    test('a faithful Hindi translation passes', () {
+      expect(translationProblem(en, 'आपने हॉल 2 में सुबह 10:30 बजे भाषण दिया [E4, E7]।'), isNull);
+    });
+    test('Kannada digits count as the same numbers', () {
+      expect(translationProblem(en, 'ನೀವು ಹಾಲ್ ೨ ರಲ್ಲಿ ಬೆಳಿಗ್ಗೆ ೧೦:೩೦ ಕ್ಕೆ ಭಾಷಣ ಮಾಡಿದಿರಿ [E4, E7].'), isNull);
+    });
+    test('a dropped citation is caught', () {
+      expect(translationProblem(en, 'आपने हॉल 2 में सुबह 10:30 बजे भाषण दिया [E4]।'), contains('evidence IDs'));
+    });
+    test('a changed time is caught', () {
+      expect(translationProblem(en, 'आपने हॉल 2 में सुबह 11:30 बजे भाषण दिया [E4, E7]।'), contains('number'));
     });
   });
 }

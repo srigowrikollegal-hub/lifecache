@@ -3,6 +3,7 @@ import '../engine/claim_verifier.dart';
 import '../engine/date_parser.dart';
 import '../engine/evidence.dart';
 import '../engine/geo.dart';
+import '../engine/translation_check.dart';
 import 'ai_service.dart';
 
 /// Everything the Ask screen shows for one question.
@@ -14,6 +15,12 @@ class AskResult {
   final List<SentenceCheck> checks; // verifier verdict per sentence
   final Map<String, int> timingsMs; // retrieval, generation, verification
   final String? error;
+  final AnswerLanguage language;
+  final String? englishQuestion; // set if the question was translated to English first
+  /// For each kept sentence (by index in [checks]): the translated text shown,
+  /// or null to show the English. Plus a note if the translation was rejected.
+  final Map<int, String> translations;
+  final Map<int, String> translationNotes;
 
   const AskResult({
     required this.question,
@@ -23,6 +30,10 @@ class AskResult {
     required this.checks,
     required this.timingsMs,
     this.error,
+    this.language = AnswerLanguage.english,
+    this.englishQuestion,
+    this.translations = const {},
+    this.translationNotes = const {},
   });
 }
 
@@ -33,9 +44,19 @@ class AskService {
   final AppDatabase db;
   final AiService ai;
 
-  Future<AskResult> ask(String question, {DateTime? now}) async {
+  Future<AskResult> ask(String question, {DateTime? now, AnswerLanguage language = AnswerLanguage.english}) async {
     final timings = <String, int>{};
     final sw = Stopwatch()..start();
+
+    // 0. A question typed in Hindi or Kannada is turned into English first,
+    // because the date parser, retrieval and verifier work in English.
+    String? englishQuestion;
+    if (RegExp(r'[^\x00-\x7F]').hasMatch(question) && ai.hasLlm) {
+      englishQuestion = (await ai.generate(questionToEnglishPrompt(question)))?.trim();
+      if (englishQuestion != null && englishQuestion.isNotEmpty) question = englishQuestion;
+      timings['question translation'] = sw.elapsedMilliseconds;
+      sw.reset();
+    }
 
     // 1. Date filter: "yesterday", "on Monday", "3 Dec"...
     final window = parseDateWindow(question, now ?? DateTime.now());
@@ -76,8 +97,36 @@ class AskService {
     timings['verification'] = sw.elapsedMilliseconds;
     await db.saveVerifierResults(question, checks);
 
+    // 5. Show kept sentences in the chosen language. The status stays the one
+    // the verifier gave the English sentence; a translation that changes an
+    // evidence ID or a number is rejected and the English is shown instead.
+    final translations = <int, String>{}, notes = <int, String>{};
+    if (language != AnswerLanguage.english) {
+      sw.reset();
+      for (var i = 0; i < checks.length; i++) {
+        if (checks[i].removed) continue;
+        final out = (await ai.generate(translatePrompt(checks[i].claim, language)))?.trim() ?? '';
+        final problem = out.isEmpty ? 'Translation failed' : translationProblem(checks[i].claim, out);
+        if (problem == null) {
+          translations[i] = out;
+        } else {
+          notes[i] = '$problem, so the English is shown.';
+        }
+      }
+      timings['translation'] = sw.elapsedMilliseconds;
+    }
+
     return AskResult(
-        question: question, window: window, evidence: evidence, answer: answer, checks: checks, timingsMs: timings);
+        question: question,
+        window: window,
+        evidence: evidence,
+        answer: answer,
+        checks: checks,
+        timingsMs: timings,
+        language: language,
+        englishQuestion: englishQuestion,
+        translations: translations,
+        translationNotes: notes);
   }
 
   Future<List<EvidenceItem>> _retrieve(String question, List<EvidenceItem> items, int k) async {

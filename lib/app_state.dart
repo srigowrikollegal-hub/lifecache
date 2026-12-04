@@ -6,6 +6,7 @@ import 'ai/ask_service.dart';
 import 'ai/perception.dart';
 import 'data/database.dart';
 import 'engine/life_event.dart';
+import 'engine/translation_check.dart';
 import 'ingest/ingest_service.dart';
 
 /// The app's shared state. Screens listen to it with ListenableBuilder.
@@ -26,6 +27,7 @@ class AppState extends ChangeNotifier {
   String status = ''; // short message shown while busy
   bool reduceMotion = false;
   bool ready = false;
+  AnswerLanguage answerLanguage = AnswerLanguage.english; // language of Ask answers
   bool lockEnabled = false; // fingerprint lock turned on in the menu
   bool locked = false; // true until the user unlocks
   String lockError = '';
@@ -47,6 +49,8 @@ class AppState extends ChangeNotifier {
     setupDone = (await db.getSetting('setup_done')) == '1';
     reduceMotion = (await db.getSetting('reduce_motion')) == '1';
     lockEnabled = (await db.getSetting('lock')) == '1';
+    final lang = await db.getSetting('answer_language');
+    answerLanguage = AnswerLanguage.values.where((l) => l.name == lang).firstOrNull ?? AnswerLanguage.english;
     locked = lockEnabled;
     events = await db.loadEvents();
     // Open on the most recent day that has events.
@@ -206,6 +210,12 @@ class AppState extends ChangeNotifier {
   Future<void> setWrong(LifeEvent e, bool wrong) async {
     await db.setWrongReport(e, wrong);
     await rebuild();
+  }
+
+  Future<void> setAnswerLanguage(AnswerLanguage l) async {
+    answerLanguage = l;
+    await db.setSetting('answer_language', l.name);
+    notifyListeners();
   }
 
   Future<void> setReduceMotion(bool on) async {
