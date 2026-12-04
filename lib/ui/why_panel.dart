@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../app_state.dart';
+import '../engine/claim_verifier.dart';
 import '../engine/life_event.dart';
 import 'format.dart';
 
@@ -68,9 +70,71 @@ class WhyPanel extends StatelessWidget {
           const SizedBox(height: 8),
           Text('Status is decided by these numbers, never by the AI.', style: t.bodySmall?.copyWith(color: muted)),
         ],
+        const SizedBox(height: 12),
+        VerifierSection(event: event),
       ],
     );
   }
+}
+
+/// Verifier results for every AI answer sentence that cited this event's evidence.
+class VerifierSection extends StatelessWidget {
+  const VerifierSection({super.key, required this.event});
+  final LifeEvent event;
+
+  /// Stored sentences whose citations overlap this event's evidence labels.
+  Future<List<(String, SentenceCheck)>> _load() async {
+    final labels = {for (final e in event.items) e.label};
+    final all = await appState.db.verifierResults();
+    return [
+      for (final (_, question, check) in all)
+        if (check.cited.any(labels.contains)) (question, check),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return FutureBuilder<List<(String, SentenceCheck)>>(
+      future: _load(),
+      builder: (context, snap) {
+        final rows = snap.data ?? const [];
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('AI sentences about this event (verifier)', style: t.titleSmall),
+            if (rows.isEmpty)
+              Text('None yet. Ask a question about this day to see them here.', style: t.bodySmall),
+            for (final (question, c) in rows)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    c.removed ? const _RemovedChip() : StatusChip(c.status!),
+                    const SizedBox(width: 6),
+                    if (c.similarity != null) Text('similarity ${c.similarity!.toStringAsFixed(2)}', style: t.labelSmall),
+                  ]),
+                  Text(c.claim, style: t.bodyMedium),
+                  Text('Cites ${c.cited.join(', ')} · Q: $question', style: t.bodySmall),
+                  for (final r in c.reasons) Text('• $r', style: t.bodySmall),
+                ]),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _RemovedChip extends StatelessWidget {
+  const _RemovedChip();
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: Colors.grey.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(20)),
+        child: const Text('REMOVED', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.grey)),
+      );
 }
 
 /// A bar: solid part = belief, light part = extra plausibility, marker at 70%.

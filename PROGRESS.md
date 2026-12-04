@@ -72,6 +72,9 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 - `lib/ui/evaluation_screen.dart`: two tabs (Events, Answer sentences), each row with ✓ / ✗ (tap again to clear). Marks are saved in `eval_marks` along with the status the app showed at that moment.
 - `lib/ui/benchmark_screen.dart`: choose N = 10/25/50 newest photos, then time OCR, labels, captions (optional, slow), embeddings and the fact engine with Stopwatch on the phone. Saved in `benchmark_runs`. Only real measurements, nothing estimated.
 
+### Extras (session 2, your list of 9; voice skipped, Flutter not upgraded)
+- **E1. Why panel shows verifier results.** The event drawer now lists every stored AI sentence that cited any of the event's evidence, with its status (PROVEN / GUESSED / REMOVED), similarity, cited IDs, the question asked, and the verifier's reasons (`VerifierSection` in `lib/ui/why_panel.dart`).
+
 ## Decisions
 - **Plugins stay on the main isolate; only the engine runs in a background isolate.** photo_manager, device_calendar, ML Kit and flutter_gemma do their heavy work in native threads already, and several need the app's Activity (permission dialogs). Running them from a background isolate is risky and I could not test it on your phone. The pure-Dart engine (the CPU-heavy Dart part) runs in `Isolate.run`. If judges ask: "native work is off the UI thread, Dart maths is in a background isolate".
 - **WRITE_CALENDAR permission added**: the device_calendar plugin refuses to read unless both READ and WRITE are granted. LifeCache never writes to the calendar. Android shows a single "Calendar" permission dialog for both.
