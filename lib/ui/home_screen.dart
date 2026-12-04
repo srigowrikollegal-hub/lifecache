@@ -5,6 +5,7 @@ import '../engine/life_event.dart';
 import 'ask_screen.dart';
 import 'benchmark_screen.dart';
 import 'evaluation_screen.dart';
+import 'quiz_screen.dart';
 import 'effects/pour_glass.dart';
 import 'effects/sunset_sky.dart';
 import 'event_card.dart';
@@ -91,9 +92,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (v == 'ai') appState.runAi();
                   if (v == 'models') _open(const SetupScreen(fromMenu: true));
                   if (v == 'eval') _open(const EvaluationScreen());
+                  if (v == 'quiz') _open(const QuizScreen());
                   if (v == 'bench') _open(const BenchmarkScreen());
                 },
                 itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'quiz', child: Text('Memory practice')),
                   const PopupMenuItem(value: 'eval', child: Text('Evaluation')),
                   const PopupMenuItem(value: 'bench', child: Text('Benchmark')),
                   const PopupMenuItem(value: 'ai', child: Text('Run AI on new photos')),

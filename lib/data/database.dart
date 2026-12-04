@@ -30,6 +30,8 @@ class AppDatabase {
     // Only the photo/calendar key is kept, no content.
     await db.execute('CREATE TABLE IF NOT EXISTS forgotten(source_key TEXT PRIMARY KEY, created INTEGER NOT NULL)');
     // "This is wrong" reports: one row per event, with the source types it used.
+    // Memory practice quiz results.
+    await db.execute('CREATE TABLE IF NOT EXISTS quiz_scores(id INTEGER PRIMARY KEY AUTOINCREMENT, created INTEGER NOT NULL, score INTEGER NOT NULL, total INTEGER NOT NULL)');
     await db.execute('CREATE TABLE IF NOT EXISTS wrong_reports(event_key TEXT PRIMARY KEY, sources TEXT NOT NULL, created INTEGER NOT NULL)');
   }
 
@@ -388,6 +390,15 @@ class AppDatabase {
     }
     return counts;
   }
+
+  Future<void> saveQuizScore(int score, int total) => db.insert(
+      'quiz_scores', {'created': DateTime.now().millisecondsSinceEpoch, 'score': score, 'total': total});
+
+  /// Past quiz results, newest first: (when, score, total).
+  Future<List<(DateTime, int, int)>> quizScores() async => [
+        for (final r in await db.query('quiz_scores', orderBy: 'id DESC', limit: 30))
+          (DateTime.fromMillisecondsSinceEpoch(r['created'] as int), r['score'] as int, r['total'] as int),
+      ];
 
   Future<String?> getSetting(String key) async {
     final rows = await db.query('settings', where: 'key = ?', whereArgs: [key]);
