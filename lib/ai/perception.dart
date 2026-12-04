@@ -75,6 +75,9 @@ class PerceptionService {
         captions++;
         newLevel = 2;
       }
+      // Already had OCR and no caption was added this run: nothing new to save
+      // (saving would needlessly clear its embedding).
+      if (level >= 1 && newLevel == 1) continue;
       await db.savePerception(id, text: text, labels: labels, caption: caption, level: newLevel);
       done++;
     }

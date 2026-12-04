@@ -2,8 +2,27 @@
 
 Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed here.
 
-## Status at a glance
-(Filled in at the end of the session.)
+## Status at a glance (end of session, 4 Dec 2026)
+
+| Step | State | Checked with |
+|---|---|---|
+| 1. App, permissions, git | Done | ran on phone earlier |
+| 2. Fact engine + tests | Done | `flutter test`: 46 tests pass (engine, verifier, metrics, sky colours) |
+| 3. SQLite, incremental ingestion, isolate | Done | analyze + `flutter build apk --debug` |
+| 4. Timeline, cards, drawer, Why panel | Done | analyze + build |
+| 5. AI layer (flutter_gemma, ML Kit, verifier) | Done in code | analyze + build; verifier unit-tested; **models never run on a phone yet** |
+| 6. Sunset scroll, Pour fill, Reduce Motion | Done | analyze + build |
+| 7. Evaluation + Benchmark screens | Done | analyze + build; metrics unit-tested |
+| 8. Extras (voice notes) | **Not done** | blocked: see Problems |
+
+**Your phone was not connected during this session, so nothing after step 1 has run on the phone.** Every step compiles into a debug APK, and the pure-Dart parts are unit tested. Plugin behaviour (permissions, photo reading, model download, Gemma inference) is untested on a real device.
+
+## What is left
+1. Run it on the phone and fix what breaks (see "Phone testing" below). Most likely problem spots: model download, loading Gemma 4 E2B on the GPU, ML Kit on HEIC photos.
+2. Fill in real numbers: run Benchmark (N = 10, 25, 50) and do Evaluation marks on real days. Tune the two guessed thresholds with your marks: verifier similarity 0.5 (`lib/engine/claim_verifier.dart`) and clustering caption similarity 0.35 (`lib/engine/clustering.dart`).
+3. Decide on the Flutter upgrade (unblocks flutter_gemma 1.x / flutter_edge_ai and the speech extra).
+4. README with the package/model disclosure list below.
+5. Optional: unit tests for `describeEvidence`/`buildPrompt`; a widget test (needs a fake database).
 
 ## Step log
 
@@ -71,6 +90,46 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 - **Verifier rules** (in order): no citation = removed; unknown ID = GUESSED; times (±20 min), weekdays and capitalised names must appear in the cited evidence; cosine similarity with cited evidence >= 0.5; no embedding model = GUESSED ("meaning check not run"). Name check skips the first word of a sentence (it's always capitalised), so a name at the very start is not checked: known limitation.
 - **Date parser** reads day/month the Indian way (2/12 = 2 December). A date without a year that is in the future means last year.
 
+- **Download permissions**: added FOREGROUND_SERVICE_DATA_SYNC + RUN_USER_INITIATED_JOBS and the `dataSync` foreground-service type, as background_downloader's docs require on Android 14+, so the 2.4 GB download is not killed after 9 minutes.
+- **HuggingFace token**: never in code or git. Put it in `config.json` (copy `config.json.example`; `config.json` is in `.gitignore`) and run with `--dart-define-from-file=config.json`. Only Gemma 3 1B needs it.
+- **No SAMPLE data was created.** The app only shows your real phone data. The Evaluation screen still filters out any item flagged `is_sample`, in case you add demo data later.
+- **Review fixes at the end**: screens with long jobs (Ask, Setup, Benchmark, Evaluation) no longer crash if you leave them mid-job. Perception no longer re-saves items that gained nothing (which was clearing their embeddings).
+
 ## Problems I could not solve
+1. **Flutter 3.41.9 is too old for the newest AI packages.** flutter_gemma 1.11.4 and flutter_gemma_speech both need Dart 3.12 / Flutter 3.44+. I used flutter_gemma 0.16.5 and skipped speech (step 8). Fix: `flutter upgrade`. I did not do it on my own because it changes your toolchain and Smart App Control may block the new binaries.
+2. **flutter_gemma is discontinued** (successor: flutter_edge_ai, same author). It works today, but judges may ask about it.
+3. **Not run on the phone** (it was not connected). See "Phone testing".
+4. **Background isolate**: only the fact engine runs in a background isolate. Plugin calls (photos, calendar, ML Kit, Gemma) run from the main isolate (their heavy work is native). See Decisions.
+5. **Build-time downloads**: flutter_gemma's build step downloads its native libraries (LiteRT-LM, qdrant-edge) from the package author's GitHub releases and checks their checksums. That is build-time code, not user data, but list it in the README.
+6. Gradle auto-installed **Android SDK Platform 34** during the first build (a plugin needed it).
+
+## Phone testing: exactly what to do
+1. Plug in the Galaxy A55 by USB, unlock it, and accept "Allow USB debugging" if asked. Check it shows up:
+   `flutter devices` (look for **SM A556E**).
+2. Run: `flutter run -d RZCY81HPXQP`
+   (Only if you want the Gemma 3 1B fallback: create `config.json` from `config.json.example` with your HuggingFace token, accept the Gemma license on huggingface.co/litert-community/Gemma3-1B-IT, and run `flutter run -d RZCY81HPXQP --dart-define-from-file=config.json`.)
+3. **First screen, "On-device AI"**: connect to Wi-Fi. Check that "Phone memory" shows about 7.x GB and that Gemma 4 E2B is "(recommended)". Tap **Download 2.4 GB + 114 MB**. Watch both progress bars. (Or tap "Skip for now" to test the timeline first.)
+4. **Home**: tap **Scan my phone**. Allow Photos (choose full access, and allow photo *location* if asked) and Calendar.
+5. Wait for "Reading photos with AI: x / y" and "Building semantic memory". **Stop AI** works at any time. Captions are capped at 40 per run; Menu > "Run AI on new photos" does more.
+6. Check the timeline: use the < > arrows to change day. Cards: solid = PROVEN, dashed = GUESSED, red = CONTRADICTED. Tap a card to see the evidence drawer and Why panel (masses, combination steps, belief bar).
+7. Scroll the timeline: the sky should change with the event times. The glass level in the header = proven share. Menu > **Reduce motion** should turn both effects off.
+8. Tap **Ask**: try "What happened yesterday?". Check the coloured sentences, the tappable [E#] chips, the reasons, and the measured times.
+9. Menu > **Evaluation**: mark some events and answer sentences ✓/✗ and check that the numbers update.
+10. Menu > **Benchmark**: run N = 10 (captions off), then with captions on. These are the real numbers for your slides.
+11. If something crashes, copy the red error lines from the `flutter run` terminal (they don't include your photos) and send them to me. Things to watch: a GPU load error (the app retries on CPU automatically; the error shows under the header), the download stopping after ~9 minutes, and "Scan failed".
 
 ## Packages and models used (for README disclosure)
+Packages (pub.dev):
+- sqflite 2.4.2+1, path 1.9.1: local SQLite database
+- photo_manager 3.12.0: read photos, time and GPS
+- device_calendar 4.3.3: read calendar entries
+- flutter_gemma 0.16.5 (discontinued; successor flutter_edge_ai): on-device LLM + embeddings. It pulls in background_downloader 9.5.9 (model download) and LiteRT-LM / qdrant-edge native libraries at build time.
+- google_mlkit_text_recognition 0.16.0: on-device OCR (Latin script)
+- google_mlkit_image_labeling 0.15.0: on-device image labels
+- cupertino_icons, flutter_lints, flutter_test (Flutter defaults)
+
+Models (downloaded once from HuggingFace, then used offline):
+- Gemma 4 E2B IT, `litert-community/gemma-4-E2B-it-litert-lm/gemma-4-E2B-it.litertlm` (2.4 GB, vision): main LLM, captions + answers
+- Gemma 3 1B IT, `litert-community/Gemma3-1B-IT/gemma3-1b-it-int4.task` (0.5 GB, text only, gated): fallback LLM
+- Gecko 110M en, `litert-community/Gecko-110m-en/Gecko_256_quant.tflite` + `sentencepiece.model` (114 MB): embeddings
+- ML Kit text recognition and image labeling base models (bundled by the ML Kit packages)

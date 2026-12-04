@@ -43,3 +43,6 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# HuggingFace token file for --dart-define-from-file. Never commit it.
+config.json

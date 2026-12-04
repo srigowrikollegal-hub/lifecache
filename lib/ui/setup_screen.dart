@@ -14,6 +14,12 @@ class SetupScreen extends StatefulWidget {
 }
 
 class _SetupScreenState extends State<SetupScreen> {
+  // Long jobs may finish after the user leaves this screen: ignore updates then.
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
   double? _ramGb;
   late LlmChoice _choice;
   bool _downloading = false;
@@ -24,12 +30,13 @@ class _SetupScreenState extends State<SetupScreen> {
   void initState() {
     super.initState();
     _choice = appState.ai.llmChoice ?? gemma4E2b;
-    deviceRamGb().then(
-      (ram) => setState(() {
+    deviceRamGb().then((ram) {
+      if (!mounted) return; // screen was closed before RAM was read
+      setState(() {
         _ramGb = ram;
         if (appState.ai.llmChoice == null) _choice = recommendedLlm(ram);
-      }),
-    );
+      });
+    });
   }
 
   bool _usable(LlmChoice c) => !c.needsToken || huggingFaceToken.isNotEmpty;

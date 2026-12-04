@@ -16,6 +16,12 @@ class EvaluationScreen extends StatefulWidget {
 }
 
 class _EvaluationScreenState extends State<EvaluationScreen> {
+  // Long jobs may finish after the user leaves this screen: ignore updates then.
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
   Map<(String, String), (String, bool)> _marks = {};
   List<(int, String, SentenceCheck)> _sentences = [];
 

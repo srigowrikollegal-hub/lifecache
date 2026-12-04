@@ -30,16 +30,19 @@ class _AskScreenState extends State<AskScreen> {
       _thinking = true;
       _result = null;
     });
+    AskResult r;
     try {
-      final r = await appState.asker.ask(q);
-      setState(() => _result = r);
+      r = await appState.asker.ask(q);
     } catch (e) {
-      setState(() => _result = AskResult(
+      r = AskResult(
           question: q, window: null, evidence: const [], answer: '', checks: const [], timingsMs: const {},
-          error: 'Something went wrong: $e'));
-    } finally {
-      setState(() => _thinking = false);
+          error: 'Something went wrong: $e');
     }
+    if (!mounted) return; // user left the screen while the AI was thinking
+    setState(() {
+      _result = r;
+      _thinking = false;
+    });
   }
 
   void _openEvidence(EvidenceItem item) {

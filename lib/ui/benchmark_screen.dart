@@ -18,6 +18,12 @@ class BenchmarkScreen extends StatefulWidget {
 }
 
 class _BenchmarkScreenState extends State<BenchmarkScreen> {
+  // Long jobs may finish after the user leaves this screen: ignore updates then.
+  @override
+  void setState(VoidCallback fn) {
+    if (mounted) super.setState(fn);
+  }
+
   int _n = 10;
   bool _captions = false;
   bool _running = false;
