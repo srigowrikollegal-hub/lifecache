@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../engine/life_event.dart';
+import 'ask_screen.dart';
 import 'event_card.dart';
 import 'event_sheet.dart';
 import 'format.dart';
+import 'setup_screen.dart';
 
 /// The main screen: one day's timeline of event cards.
 class HomeScreen extends StatefulWidget {
@@ -51,8 +53,12 @@ class _HomeScreenState extends State<HomeScreen> {
               PopupMenuButton<String>(
                 onSelected: (v) {
                   if (v == 'motion') appState.setReduceMotion(!appState.reduceMotion);
+                  if (v == 'ai') appState.runAi();
+                  if (v == 'models') _open(const SetupScreen(fromMenu: true));
                 },
                 itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'ai', child: Text('Run AI on new photos')),
+                  const PopupMenuItem(value: 'models', child: Text('AI models')),
                   CheckedPopupMenuItem(value: 'motion', checked: appState.reduceMotion, child: const Text('Reduce motion')),
                 ],
               ),
@@ -63,7 +69,17 @@ class _HomeScreenState extends State<HomeScreen> {
               _DayHeader(events: events),
               if (appState.busy) LinearProgressIndicator(semanticsLabel: appState.status),
               if (appState.busy)
-                Padding(padding: const EdgeInsets.all(8), child: Text(appState.status)),
+                Row(children: [
+                  Expanded(child: Padding(padding: const EdgeInsets.all(8), child: Text(appState.status))),
+                  TextButton(onPressed: appState.stopAi, child: const Text('Stop AI')),
+                ]),
+              if (!appState.busy && appState.ai.lastError != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: Text(appState.ai.lastError!,
+                      maxLines: 3, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ),
               Expanded(
                 child: events.isEmpty
                     ? _EmptyState(onScan: appState.busy ? null : _scan)
@@ -78,10 +94,17 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => _open(const AskScreen()),
+            icon: const Icon(Icons.question_answer),
+            label: const Text('Ask'),
+          ),
         );
       },
     );
   }
+
+  void _open(Widget screen) => Navigator.push(context, MaterialPageRoute(builder: (_) => screen));
 }
 
 /// Day picker plus how much of the day is proven.

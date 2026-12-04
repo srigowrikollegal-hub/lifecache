@@ -24,10 +24,13 @@ android {
         applicationId = "com.srigowri.lifecache"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        // flutter_gemma needs Android 7.0+ (API 24).
+        minSdk = maxOf(24, flutter.minSdkVersion)
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // On-device AI libraries ship for 64-bit ARM phones only (like the Galaxy A55).
+        ndk { abiFilters += listOf("arm64-v8a") }
     }
 
     buildTypes {

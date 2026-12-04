@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import 'ai/ai_service.dart';
+import 'ai/ask_service.dart';
+import 'ai/perception.dart';
 import 'data/database.dart';
 import 'engine/life_event.dart';
 import 'ingest/ingest_service.dart';
@@ -9,6 +12,12 @@ import 'ingest/ingest_service.dart';
 class AppState extends ChangeNotifier {
   late AppDatabase db;
   late IngestService ingest;
+  late AiService ai;
+  late PerceptionService perception;
+  late AskService asker;
+
+  bool setupDone = false; // false until the user has seen the model setup screen
+  bool _stopRequested = false;
 
   List<LifeEvent> events = [];
   DateTime selectedDay = _dayOf(DateTime.now());
@@ -22,6 +31,15 @@ class AppState extends ChangeNotifier {
   Future<void> init() async {
     db = await AppDatabase.open();
     ingest = IngestService(db);
+    ai = AiService(db);
+    try {
+      await ai.init();
+    } catch (e) {
+      ai.lastError = 'AI could not start: $e';
+    }
+    perception = PerceptionService(db, ai);
+    asker = AskService(db, ai);
+    setupDone = (await db.getSetting('setup_done')) == '1';
     reduceMotion = (await db.getSetting('reduce_motion')) == '1';
     events = await db.loadEvents();
     // Open on the most recent day that has events.
@@ -75,11 +93,47 @@ class AppState extends ChangeNotifier {
       setStatus('Building timeline...');
       events = await ingest.rebuildEvents();
       if (events.isNotEmpty && dayEvents.isEmpty) selectedDay = _dayOf(events.last.start);
+      // Then read the new photos with on-device AI (can be stopped).
+      await _perceive();
       return result;
     } finally {
       busy = false;
       setStatus('');
     }
+  }
+
+  /// Run OCR, labels, captions and embeddings on items that need them.
+  Future<void> runAi() async {
+    if (busy) return;
+    busy = true;
+    try {
+      await _perceive();
+    } finally {
+      busy = false;
+      setStatus('');
+    }
+  }
+
+  Future<void> _perceive() async {
+    _stopRequested = false;
+    try {
+      final n = await perception.run(shouldStop: () => _stopRequested, onProgress: setStatus);
+      if (n > 0 || ai.hasEmbedder) {
+        setStatus('Updating timeline...');
+        events = await ingest.rebuildEvents(); // captions + embeddings improve clusters and titles
+      }
+    } catch (e) {
+      ai.lastError = 'AI step failed: $e';
+    }
+  }
+
+  /// Ask the running AI job to stop after the current photo.
+  void stopAi() => _stopRequested = true;
+
+  Future<void> finishSetup() async {
+    setupDone = true;
+    await db.setSetting('setup_done', '1');
+    notifyListeners();
   }
 
   /// Recompute events from what is in the database (e.g. after AI captions).

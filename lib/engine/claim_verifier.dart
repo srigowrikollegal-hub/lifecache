@@ -110,6 +110,8 @@ const _notNames = {
   'i', 'the', 'a', 'an', 'am', 'pm', 'today', 'yesterday', 'tomorrow', 'morning', 'evening',
   'january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september',
   'october', 'november', 'december', 'proven', 'guessed', 'ai', 'gps', 'ok',
+  // Words from our own evidence format, not names:
+  'photo', 'photos', 'screenshot', 'calendar', 'evidence', 'objects', 'text', 'title', 'planned',
   ..._weekdays,
 };
 
