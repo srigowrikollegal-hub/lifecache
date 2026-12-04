@@ -74,6 +74,7 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 
 ### Extras (session 2, your list of 9; voice skipped, Flutter not upgraded)
 - **E1. Why panel shows verifier results.** The event drawer now lists every stored AI sentence that cited any of the event's evidence, with its status (PROVEN / GUESSED / REMOVED), similarity, cited IDs, the question asked, and the verifier's reasons (`VerifierSection` in `lib/ui/why_panel.dart`).
+- **E2. Burst de-duplication.** Inside an event, shots of the same source taken within 60 s of the burst's first shot (and within 50 m if both have GPS, and caption-embedding cosine >= 0.9 if both have embeddings) count once in Dempster-Shafer. Duplicates stay visible as evidence; the Why panel says "E2, E3 counted once with E1". Calendar and user-confirmed items are never merged. `lib/engine/burst.dart`, 5 new unit tests (51 total pass). Also added the `userConfirmed` source (mass 0.95) for E4.
 
 ## Decisions
 - **Plugins stay on the main isolate; only the engine runs in a background isolate.** photo_manager, device_calendar, ML Kit and flutter_gemma do their heavy work in native threads already, and several need the app's Activity (permission dialogs). Running them from a background isolate is risky and I could not test it on your phone. The pure-Dart engine (the CPU-heavy Dart part) runs in `Isolate.run`. If judges ask: "native work is off the UI thread, Dart maths is in a background isolate".

@@ -1,3 +1,4 @@
+import 'burst.dart';
 import 'clustering.dart';
 import 'contradictions.dart';
 import 'dempster_shafer.dart';
@@ -10,12 +11,14 @@ class EngineSettings {
   final ClusterSettings cluster;
   final ContradictionSettings contradiction;
   final GapSettings gaps;
+  final BurstSettings burst;
   final double provenBelief; // belief at or above this = PROVEN
 
   const EngineSettings({
     this.cluster = const ClusterSettings(),
     this.contradiction = const ContradictionSettings(),
     this.gaps = const GapSettings(),
+    this.burst = const BurstSettings(),
     this.provenBelief = 0.7,
   });
 }
@@ -93,9 +96,13 @@ LifeEvent _makeEvent(List<EvidenceItem> items, EngineSettings s) {
   final lat = gps.isEmpty ? null : gps.map((e) => e.lat!).reduce((a, b) => a + b) / gps.length;
   final lng = gps.isEmpty ? null : gps.map((e) => e.lng!).reduce((a, b) => a + b) / gps.length;
 
-  // Dempster-Shafer: every item adds its mass to "happened".
+  // Burst de-duplication: near-identical shots of one moment count once.
+  final dupes = findBurstDuplicates(items, s.burst);
+
+  // Dempster-Shafer: every (non-duplicate) item adds its mass to "happened".
   final inputs = [
-    for (final e in items) MassInput(e.label, sourceLabel(e.source), MassFunction.supporting(e.reliability)),
+    for (final e in items)
+      if (!dupes.containsKey(e.id)) MassInput(e.label, sourceLabel(e.source), MassFunction.supporting(e.reliability)),
   ];
   final (result, steps) = combineAll(inputs);
   final status = result.belief >= s.provenBelief ? ClaimStatus.proven : ClaimStatus.guessed;
@@ -110,8 +117,26 @@ LifeEvent _makeEvent(List<EvidenceItem> items, EngineSettings s) {
     lng: lng,
     title: _titleFor(real, cal),
     status: status,
-    why: WhyData(masses: inputs, steps: steps, belief: result.belief, plausibility: result.plausibility),
+    why: WhyData(
+      masses: inputs,
+      steps: steps,
+      belief: result.belief,
+      plausibility: result.plausibility,
+      note: _burstNote(dupes),
+    ),
   );
+}
+
+/// "Burst: E5, E6 counted once with E4 (same moment)." or null if no bursts.
+String? _burstNote(Map<int, int> dupes) {
+  if (dupes.isEmpty) return null;
+  final byKeeper = <int, List<int>>{};
+  dupes.forEach((dup, keeper) => byKeeper.putIfAbsent(keeper, () => []).add(dup));
+  final parts = [
+    for (final k in byKeeper.keys.toList()..sort())
+      '${(byKeeper[k]!..sort()).map((d) => 'E$d').join(', ')} counted once with E$k',
+  ];
+  return 'Burst: ${parts.join('; ')} (near-identical shots of the same moment add no extra belief).';
 }
 
 /// Pick a short title: calendar name first, then an AI caption, then labels.

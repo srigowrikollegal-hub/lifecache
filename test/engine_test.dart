@@ -1,5 +1,6 @@
 // Unit tests for the pure-Dart fact engine. All data here is made up for tests only.
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lifecache/engine/burst.dart';
 import 'package:lifecache/engine/clustering.dart';
 import 'package:lifecache/engine/contradictions.dart';
 import 'package:lifecache/engine/date_parser.dart';
@@ -192,6 +193,42 @@ void main() {
       expect(back.belief, closeTo(e.why.belief, 1e-9));
       expect(back.steps.length, 2);
       expect(back.masses.first.evidenceLabel, 'E1');
+    });
+  });
+
+  group('burst de-duplication', () {
+    DateTime sec(int s) => DateTime(2026, 12, 3, 10, 0, s);
+
+    test('five shots in 10 seconds at one spot count once', () {
+      final items = [for (var i = 1; i <= 5; i++) photo(i, sec(i * 2), lat: latA, lng: lngA)];
+      expect(findBurstDuplicates(items), {2: 1, 3: 1, 4: 1, 5: 1});
+      final ev = buildEvents(items).single;
+      expect(ev.why.masses.length, 1); // only E1 adds mass
+      expect(ev.why.belief, closeTo(0.8, 1e-9)); // not 1 - 0.2^5
+      expect(ev.status, ClaimStatus.proven);
+      expect(ev.why.note, contains('E2, E3, E4, E5 counted once with E1'));
+      expect(ev.items.length, 5); // duplicates still shown as evidence
+    });
+
+    test('photos more than 60 s apart are independent', () {
+      final items = [photo(1, at(10, 0)), photo(2, at(10, 2))];
+      expect(findBurstDuplicates(items), isEmpty);
+      expect(buildEvents(items).single.why.masses.length, 2);
+    });
+
+    test('same second but different meaning is not a burst', () {
+      final items = [photo(1, sec(0), emb: [1, 0]), photo(2, sec(5), emb: [0, 1])];
+      expect(findBurstDuplicates(items), isEmpty);
+    });
+
+    test('same second but 100 m apart is not a burst', () {
+      final items = [photo(1, sec(0), lat: latA, lng: lngA), photo(2, sec(5), lat: latA + 0.001, lng: lngA)];
+      expect(findBurstDuplicates(items), isEmpty);
+    });
+
+    test('different source types are never merged', () {
+      final shot = EvidenceItem(id: 2, source: EvidenceSource.screenshot, time: sec(3));
+      expect(findBurstDuplicates([photo(1, sec(0)), shot]), isEmpty);
     });
   });
 

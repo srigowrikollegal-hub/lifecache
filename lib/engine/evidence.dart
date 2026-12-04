@@ -2,7 +2,7 @@
 // Pure Dart (no Flutter imports) so it can run in a background isolate and in unit tests.
 
 /// Where a piece of evidence came from.
-enum EvidenceSource { gpsPhoto, photo, screenshot, calendar, voiceNote }
+enum EvidenceSource { gpsPhoto, photo, screenshot, calendar, voiceNote, userConfirmed }
 
 /// How much each source type supports "this event happened" (Dempster-Shafer mass).
 /// Values come from CLAUDE.md. Calendar is low because it only shows a plan.
@@ -12,6 +12,7 @@ const Map<EvidenceSource, double> defaultReliability = {
   EvidenceSource.screenshot: 0.5,
   EvidenceSource.calendar: 0.3,
   EvidenceSource.voiceNote: 0.5,
+  EvidenceSource.userConfirmed: 0.95, // you told the app "this one is right"
 };
 
 /// Short human label for a source, used in the UI and the Why panel.
@@ -27,6 +28,8 @@ String sourceLabel(EvidenceSource s) {
       return 'Calendar (planned)';
     case EvidenceSource.voiceNote:
       return 'Voice note';
+    case EvidenceSource.userConfirmed:
+      return 'Confirmed by you';
   }
 }
 
