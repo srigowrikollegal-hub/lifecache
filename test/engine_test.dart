@@ -7,6 +7,7 @@ import 'package:lifecache/engine/date_parser.dart';
 import 'package:lifecache/engine/dempster_shafer.dart';
 import 'package:lifecache/engine/evidence.dart';
 import 'package:lifecache/engine/fact_engine.dart';
+import 'package:lifecache/engine/feedback.dart';
 import 'package:lifecache/engine/geo.dart';
 import 'package:lifecache/engine/life_event.dart';
 
@@ -229,6 +230,50 @@ void main() {
     test('different source types are never merged', () {
       final shot = EvidenceItem(id: 2, source: EvidenceSource.screenshot, time: sec(3));
       expect(findBurstDuplicates([photo(1, sec(0)), shot]), isEmpty);
+    });
+  });
+
+  group('fix-it feedback', () {
+    // Two photos 30 km apart, 10 minutes apart: impossible speed.
+    List<EvidenceItem> impossible() => [
+          photo(1, at(10, 0), lat: latA, lng: lngA),
+          photo(2, at(10, 10), lat: latFar, lng: lngFar),
+        ];
+    EvidenceItem confirm(int id, int anchor) => EvidenceItem(
+        id: id, source: EvidenceSource.userConfirmed, time: at(10, 0), sourceKey: confirmKeyFor(anchor));
+
+    test('without your answer both sides are CONTRADICTED', () {
+      final events = buildEvents(impossible());
+      expect(events.where((e) => e.status == ClaimStatus.contradicted).length, 2);
+      expect(events.first.why.conflictsWith, ['ev_2']);
+    });
+
+    test('"this one is right" resolves the pair', () {
+      final events = buildEvents([...impossible(), confirm(9, 1)]);
+      final right = events.firstWhere((e) => e.key == 'ev_1'); // key unchanged by the confirmation
+      final other = events.firstWhere((e) => e.key == 'ev_2');
+      expect(right.userConfirmed, isTrue);
+      expect(right.status, ClaimStatus.proven);
+      expect(right.why.belief, closeTo(1 - 0.2 * 0.05, 1e-9)); // 0.8 GPS photo + 0.95 you
+      expect(other.status, ClaimStatus.contradicted);
+      expect(other.why.contradictions.single, contains('You said the other event is right'));
+    });
+
+    test('a confirmation whose evidence was forgotten is ignored', () {
+      final events = buildEvents([...impossible(), confirm(9, 99)]);
+      expect(events.any((e) => e.userConfirmed), isFalse);
+    });
+
+    test('"This is wrong" lowers that source type\'s mass, shown in the note', () {
+      const s = EngineSettings(wrongReports: {EvidenceSource.photo: 2});
+      final ev = buildEvents([photo(1, at(10, 0))], s).single;
+      expect(ev.why.masses.single.mass.happened, closeTo(0.5, 1e-9));
+      expect(ev.why.note, contains('0.60 → 0.50'));
+    });
+
+    test('mass never drops below the floor', () {
+      expect(adjustedMass(EvidenceSource.gpsPhoto, 100), 0.1);
+      expect(adjustedMass(EvidenceSource.userConfirmed, 5), 0.95);
     });
   });
 

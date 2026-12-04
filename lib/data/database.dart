@@ -6,6 +6,7 @@ import 'package:sqflite/sqflite.dart';
 
 import '../engine/claim_verifier.dart';
 import '../engine/evidence.dart';
+import '../engine/feedback.dart';
 import '../engine/life_event.dart';
 
 /// All on-device storage. One SQLite file, nothing leaves the phone.
@@ -28,6 +29,8 @@ class AppDatabase {
     // Source keys the user asked us to forget, so a later scan never re-adds them.
     // Only the photo/calendar key is kept, no content.
     await db.execute('CREATE TABLE IF NOT EXISTS forgotten(source_key TEXT PRIMARY KEY, created INTEGER NOT NULL)');
+    // "This is wrong" reports: one row per event, with the source types it used.
+    await db.execute('CREATE TABLE IF NOT EXISTS wrong_reports(event_key TEXT PRIMARY KEY, sources TEXT NOT NULL, created INTEGER NOT NULL)');
   }
 
   static Future<void> _create(Database db, int version) async {
@@ -124,8 +127,8 @@ class AppDatabase {
         'text': text,
         'caption': caption,
         'reliability': defaultReliability[source],
-        // Calendar entries need no image processing.
-        'perceived': source == EvidenceSource.calendar ? 2 : 0,
+        // Calendar entries and your own confirmations need no image processing.
+        'perceived': source == EvidenceSource.calendar || source == EvidenceSource.userConfirmed ? 2 : 0,
       },
       conflictAlgorithm: ConflictAlgorithm.ignore,
     );
@@ -162,6 +165,7 @@ class AppDatabase {
       }
       await txn.delete('evidence', where: 'id IN ($marks)', whereArgs: evidenceIds);
       await txn.delete('events', where: 'key = ?', whereArgs: [eventKey]);
+      await txn.delete('wrong_reports', where: 'event_key = ?', whereArgs: [eventKey]);
       await txn.delete('eval_marks', where: 'target_type = ? AND target_key = ?', whereArgs: ['event', eventKey]);
       for (final id in sentenceIds) {
         await txn.delete('verifier_results', where: 'id = ?', whereArgs: [id]);
@@ -196,7 +200,9 @@ class AppDatabase {
 
   /// Items with text but no embedding yet.
   Future<List<EvidenceItem>> pendingEmbedding() async {
-    final rows = await db.query('evidence', where: 'embedding IS NULL AND perceived >= 1', orderBy: 'time DESC');
+    // Your confirmations are not embedded: they are not searched, only counted.
+    final rows = await db.query('evidence',
+        where: 'embedding IS NULL AND perceived >= 1 AND source != ?', whereArgs: [EvidenceSource.userConfirmed.name], orderBy: 'time DESC');
     return rows.map(_toItem).toList();
   }
 
@@ -339,6 +345,49 @@ class AppDatabase {
       });
 
   Future<List<Map<String, Object?>>> benchmarkRuns() => db.query('benchmark_runs', orderBy: 'id DESC', limit: 50);
+
+  /// "Which is right?": store your answer as USER_CONFIRMED evidence for [right],
+  /// and remove any earlier confirmation of the event you said is wrong.
+  Future<void> confirmEvent(LifeEvent right, LifeEvent wrong) async {
+    int anchor(LifeEvent e) =>
+        e.items.where((i) => i.source != EvidenceSource.userConfirmed).map((i) => i.id).reduce((a, b) => a < b ? a : b);
+    await db.delete('evidence', where: 'source_key = ?', whereArgs: [confirmKeyFor(anchor(wrong))]);
+    await insertEvidence(
+      sourceKey: confirmKeyFor(anchor(right)),
+      source: EvidenceSource.userConfirmed,
+      time: right.start,
+      lat: right.lat,
+      lng: right.lng,
+      text: 'You said this event is right (not ${wrong.title} at ${wrong.start.hour}:${wrong.start.minute.toString().padLeft(2, '0')}).',
+    );
+  }
+
+  /// "This is wrong" on/off for one event.
+  Future<void> setWrongReport(LifeEvent e, bool wrong) async {
+    if (!wrong) {
+      await db.delete('wrong_reports', where: 'event_key = ?', whereArgs: [e.key]);
+      return;
+    }
+    final sources = {for (final i in e.items) if (i.source != EvidenceSource.userConfirmed) i.source.name};
+    await db.insert('wrong_reports',
+        {'event_key': e.key, 'sources': sources.join(','), 'created': DateTime.now().millisecondsSinceEpoch},
+        conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<Set<String>> wrongEventKeys() async =>
+      {for (final r in await db.query('wrong_reports', columns: ['event_key'])) r['event_key'] as String};
+
+  /// How many events you marked wrong used each source type.
+  Future<Map<EvidenceSource, int>> wrongReportCounts() async {
+    final counts = <EvidenceSource, int>{};
+    for (final r in await db.query('wrong_reports', columns: ['sources'])) {
+      for (final name in (r['sources'] as String).split(',')) {
+        final src = EvidenceSource.values.where((v) => v.name == name);
+        if (src.isNotEmpty) counts[src.first] = (counts[src.first] ?? 0) + 1;
+      }
+    }
+    return counts;
+  }
 
   Future<String?> getSetting(String key) async {
     final rows = await db.query('settings', where: 'key = ?', whereArgs: [key]);

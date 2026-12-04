@@ -196,6 +196,18 @@ class AppState extends ChangeNotifier {
     await rebuild();
   }
 
+  /// "Which is right?" answer: [right] gets USER_CONFIRMED evidence (mass 0.95).
+  Future<void> confirm(LifeEvent right, LifeEvent wrong) async {
+    await db.confirmEvent(right, wrong);
+    await rebuild();
+  }
+
+  /// "This is wrong": lowers the mass of this event's source types for you.
+  Future<void> setWrong(LifeEvent e, bool wrong) async {
+    await db.setWrongReport(e, wrong);
+    await rebuild();
+  }
+
   Future<void> setReduceMotion(bool on) async {
     reduceMotion = on;
     await db.setSetting('reduce_motion', on ? '1' : '0');

@@ -32,6 +32,10 @@ void showEventSheet(BuildContext context, LifeEvent event) {
             Text('Near ${event.lat!.toStringAsFixed(4)}, ${event.lng!.toStringAsFixed(4)}',
                 style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 16),
+          if (!event.isTravel) ...[
+            _FixIt(event: event),
+            const SizedBox(height: 16),
+          ],
           WhyPanel(event: event),
           const SizedBox(height: 20),
           Text('Evidence (${event.items.length})', style: Theme.of(context).textTheme.titleMedium),
@@ -49,6 +53,66 @@ void showEventSheet(BuildContext context, LifeEvent event) {
       ),
     ),
   );
+}
+
+/// Fix-it feedback: "Which is right?" for contradictions, and "This is wrong".
+class _FixIt extends StatelessWidget {
+  const _FixIt({required this.event});
+  final LifeEvent event;
+
+  Future<void> _run(BuildContext context, Future<void> Function() action, String done) async {
+    Navigator.pop(context); // the drawer shows an old copy of the event, so close it
+    final messenger = ScaffoldMessenger.of(context);
+    await action();
+    messenger.showSnackBar(SnackBar(content: Text(done)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final others = [
+      for (final key in event.why.conflictsWith)
+        ...appState.events.where((e) => e.key == key),
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (event.status == ClaimStatus.contradicted && others.isNotEmpty) ...[
+        Text('Which is right?', style: t.titleMedium),
+        const Text('Your answer is saved as evidence "Confirmed by you" (mass 0.95).'),
+        for (final other in others)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Wrap(spacing: 8, runSpacing: 8, children: [
+              FilledButton.tonal(
+                onPressed: () => _run(context, () => appState.confirm(event, other), 'Saved: this event is right'),
+                child: Text('This one (${fmtTime(event.start)})'),
+              ),
+              OutlinedButton(
+                onPressed: () => _run(context, () => appState.confirm(other, event), 'Saved: the other event is right'),
+                child: Text('${other.title} (${fmtTime(other.start)})', overflow: TextOverflow.ellipsis),
+              ),
+            ]),
+          ),
+        const SizedBox(height: 12),
+      ],
+      FutureBuilder<Set<String>>(
+        future: appState.db.wrongEventKeys(),
+        builder: (context, snap) {
+          final reported = snap.data?.contains(event.key) ?? false;
+          return TextButton.icon(
+            onPressed: snap.hasData
+                ? () => _run(
+                      context,
+                      () => appState.setWrong(event, !reported),
+                      reported ? 'Report removed' : 'Thanks. Sources in this event now count a little less for you.',
+                    )
+                : null,
+            icon: Icon(reported ? Icons.undo : Icons.thumb_down_alt_outlined),
+            label: Text(reported ? 'Undo "This is wrong"' : 'This is wrong'),
+          );
+        },
+      ),
+    ]);
+  }
 }
 
 /// Ask first, then delete the event's evidence, embeddings and AI sentences.
@@ -124,6 +188,9 @@ class _Thumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bg = Theme.of(context).colorScheme.surfaceContainerHighest;
+    if (item.source == EvidenceSource.userConfirmed) {
+      return ColoredBox(color: bg, child: const Icon(Icons.verified_user_outlined));
+    }
     if (item.source == EvidenceSource.calendar || item.sourceKey.isEmpty) {
       return ColoredBox(color: bg, child: const Icon(Icons.calendar_month));
     }

@@ -3,6 +3,7 @@ import 'clustering.dart';
 import 'contradictions.dart';
 import 'dempster_shafer.dart';
 import 'evidence.dart';
+import 'feedback.dart';
 import 'gaps.dart';
 import 'life_event.dart';
 
@@ -12,6 +13,8 @@ class EngineSettings {
   final ContradictionSettings contradiction;
   final GapSettings gaps;
   final BurstSettings burst;
+  final FeedbackSettings feedback;
+  final Map<EvidenceSource, int> wrongReports; // "This is wrong" count per source type
   final double provenBelief; // belief at or above this = PROVEN
 
   const EngineSettings({
@@ -19,6 +22,8 @@ class EngineSettings {
     this.contradiction = const ContradictionSettings(),
     this.gaps = const GapSettings(),
     this.burst = const BurstSettings(),
+    this.feedback = const FeedbackSettings(),
+    this.wrongReports = const {},
     this.provenBelief = 0.7,
   });
 }
@@ -26,6 +31,10 @@ class EngineSettings {
 /// The fact engine: "AI writes, maths checks". Turns raw evidence into events
 /// with a status that is decided by deterministic rules, never by the AI.
 List<LifeEvent> buildEvents(List<EvidenceItem> evidence, [EngineSettings s = const EngineSettings()]) {
+  // "This one is right" items are attached to the event they confirm (step 2b).
+  final confirms = evidence.where((e) => e.source == EvidenceSource.userConfirmed).toList();
+  evidence = evidence.where((e) => e.source != EvidenceSource.userConfirmed).toList();
+
   // 1. Group photos/screenshots into clusters (ST-DBSCAN).
   final groups = clusterEvidence(evidence, s.cluster).map((c) => List<EvidenceItem>.of(c)).toList();
 
@@ -50,23 +59,38 @@ List<LifeEvent> buildEvents(List<EvidenceItem> evidence, [EngineSettings s = con
     }
   }
 
+  // 2b. Attach each user confirmation to the group holding its anchor evidence.
+  // If that evidence was forgotten, the confirmation has nothing to confirm and is ignored.
+  final allGroups = [...groups, ...calendarOnly];
+  for (final c in confirms) {
+    final anchor = confirmAnchor(c);
+    for (final g in allGroups) {
+      if (g.any((e) => e.id == anchor)) {
+        g.add(c);
+        break;
+      }
+    }
+  }
+
   // 3. Make an event from each group and score it.
-  final events = [for (final g in [...groups, ...calendarOnly]) _makeEvent(g, s)];
+  final events = [for (final g in allGroups) _makeEvent(g, s)];
 
   // 4. Contradictions: impossible speed or overlapping events far apart.
   final byKey = {for (final e in events) e.key: e};
+  // If you confirmed exactly one side, that side wins and only the other is CONTRADICTED.
   for (final c in findContradictions(events, s.contradiction)) {
-    for (final key in [c.eventKeyA, c.eventKeyB]) {
-      final e = byKey[key]!;
-      e.status = ClaimStatus.contradicted;
-      e.why = WhyData(
-        masses: e.why.masses,
-        steps: e.why.steps,
-        belief: e.why.belief,
-        plausibility: e.why.plausibility,
-        contradictions: [...e.why.contradictions, c.reason],
-        note: e.why.note,
-      );
+    final a = byKey[c.eventKeyA]!, b = byKey[c.eventKeyB]!;
+    if (a.userConfirmed != b.userConfirmed) {
+      final winner = a.userConfirmed ? a : b;
+      final loser = a.userConfirmed ? b : a;
+      loser.status = ClaimStatus.contradicted;
+      loser.why = loser.why.withContradiction('${c.reason} You said the other event is right.', winner.key);
+      winner.why = winner.why.withContradiction('Resolved: ${c.reason} You confirmed this event.', loser.key);
+    } else {
+      a.status = ClaimStatus.contradicted;
+      b.status = ClaimStatus.contradicted;
+      a.why = a.why.withContradiction(c.reason, b.key);
+      b.why = b.why.withContradiction(c.reason, a.key);
     }
   }
 
@@ -83,7 +107,10 @@ List<LifeEvent> buildEvents(List<EvidenceItem> evidence, [EngineSettings s = con
 
 LifeEvent _makeEvent(List<EvidenceItem> items, EngineSettings s) {
   items.sort((a, b) => a.time.compareTo(b.time));
-  final real = items.where((e) => e.source != EvidenceSource.calendar).toList();
+  // "Real" = photos and screenshots. User confirmations don't set time or title.
+  final real = items
+      .where((e) => e.source != EvidenceSource.calendar && e.source != EvidenceSource.userConfirmed)
+      .toList();
   final cal = items.where((e) => e.source == EvidenceSource.calendar).toList();
 
   // Time span: from real evidence if we have any, else from the calendar plan.
@@ -100,14 +127,25 @@ LifeEvent _makeEvent(List<EvidenceItem> items, EngineSettings s) {
   final dupes = findBurstDuplicates(items, s.burst);
 
   // Dempster-Shafer: every (non-duplicate) item adds its mass to "happened".
+  // Source types you marked wrong before get a lower mass.
+  double massOf(EvidenceItem e) {
+    final n = s.wrongReports[e.source] ?? 0;
+    return n > 0 ? adjustedMass(e.source, n, s.feedback) : e.reliability;
+  }
+
   final inputs = [
     for (final e in items)
-      if (!dupes.containsKey(e.id)) MassInput(e.label, sourceLabel(e.source), MassFunction.supporting(e.reliability)),
+      if (!dupes.containsKey(e.id)) MassInput(e.label, sourceLabel(e.source), MassFunction.supporting(massOf(e))),
   ];
   final (result, steps) = combineAll(inputs);
   final status = result.belief >= s.provenBelief ? ClaimStatus.proven : ClaimStatus.guessed;
 
-  final minId = items.map((e) => e.id).reduce((a, b) => a < b ? a : b);
+  // Key from the smallest non-user id, so confirming does not change the key.
+  final keyItems = items.where((e) => e.source != EvidenceSource.userConfirmed);
+  final minId = keyItems.map((e) => e.id).reduce((a, b) => a < b ? a : b);
+  final notes = [_burstNote(dupes), feedbackNote(items.map((e) => e.source), s.wrongReports, s.feedback)]
+      .whereType<String>()
+      .toList();
   return LifeEvent(
     key: 'ev_$minId',
     start: start,
@@ -122,7 +160,7 @@ LifeEvent _makeEvent(List<EvidenceItem> items, EngineSettings s) {
       steps: steps,
       belief: result.belief,
       plausibility: result.plausibility,
-      note: _burstNote(dupes),
+      note: notes.isEmpty ? null : notes.join('\n'),
     ),
   );
 }

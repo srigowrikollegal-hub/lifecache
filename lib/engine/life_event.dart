@@ -18,6 +18,7 @@ class WhyData {
   final double plausibility;
   final List<String> contradictions; // plain-English reasons
   final String? note; // e.g. why a Travel event was inferred
+  final List<String> conflictsWith; // keys of events this one contradicts
 
   const WhyData({
     required this.masses,
@@ -26,7 +27,19 @@ class WhyData {
     required this.plausibility,
     this.contradictions = const [],
     this.note,
+    this.conflictsWith = const [],
   });
+
+  /// Same numbers with one more contradiction reason (and the other event's key).
+  WhyData withContradiction(String reason, String otherKey) => WhyData(
+        masses: masses,
+        steps: steps,
+        belief: belief,
+        plausibility: plausibility,
+        contradictions: [...contradictions, reason],
+        note: note,
+        conflictsWith: [...conflictsWith, otherKey],
+      );
 
   Map<String, dynamic> toJson() => {
         'masses': [
@@ -49,6 +62,7 @@ class WhyData {
         'plausibility': plausibility,
         'contradictions': contradictions,
         'note': note,
+        'conflicts': conflictsWith,
       };
 
   factory WhyData.fromJson(Map<String, dynamic> j) {
@@ -66,6 +80,7 @@ class WhyData {
       plausibility: d(j['plausibility']),
       contradictions: List<String>.from(j['contradictions'] as List),
       note: j['note'] as String?,
+      conflictsWith: List<String>.from((j['conflicts'] as List?) ?? const []),
     );
   }
 }
@@ -98,4 +113,7 @@ class LifeEvent {
 
   bool get hasGps => lat != null && lng != null;
   List<int> get evidenceIds => [for (final e in items) e.id];
+
+  /// True if the user said "this one is right" for this event.
+  bool get userConfirmed => items.any((e) => e.source == EvidenceSource.userConfirmed);
 }

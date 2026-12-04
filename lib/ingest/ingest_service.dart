@@ -117,7 +117,9 @@ class IngestService {
 
   /// Run the fact engine on all evidence in a background isolate, then save.
   Future<List<LifeEvent>> rebuildEvents() async {
-    final events = await runEngineInBackground(await db.allEvidence());
+    // Your "This is wrong" reports lower the mass of the source types involved.
+    final settings = EngineSettings(wrongReports: await db.wrongReportCounts());
+    final events = await runEngineInBackground(await db.allEvidence(), settings);
     await db.replaceEvents(events);
     return events;
   }
@@ -126,5 +128,6 @@ class IngestService {
 /// Run the fact engine in a background isolate. Isolate.run copies the
 /// evidence to a new isolate, so the UI never freezes. (Top-level function so
 /// nothing else, like the database, gets copied along.)
-Future<List<LifeEvent>> runEngineInBackground(List<EvidenceItem> evidence) =>
-    Isolate.run(() => buildEvents(evidence));
+Future<List<LifeEvent>> runEngineInBackground(List<EvidenceItem> evidence,
+        [EngineSettings settings = const EngineSettings()]) =>
+    Isolate.run(() => buildEvents(evidence, settings));
