@@ -29,6 +29,30 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 - `lib/ui/event_sheet.dart`: tap a card for the evidence drawer (thumbnail, source, mass, caption, labels, OCR text) and `lib/ui/why_panel.dart` (belief/plausibility bar, each source's mass, each combination step, contradictions, travel note).
 - State: one `AppState` ChangeNotifier (`lib/app_state.dart`) used with ListenableBuilder. No extra state package.
 
+### Step 5: AI layer (code done, builds; NOT yet tested on the phone)
+- **Package versions**: flutter_gemma **0.16.5**, google_mlkit_text_recognition 0.16.0, google_mlkit_image_labeling 0.15.0. Newer flutter_gemma (1.11.4) needs Flutter 3.44+, and your laptop has Flutter 3.41.9. I did NOT upgrade Flutter on my own.
+- **flutter_gemma is discontinued** on pub.dev. Its author moved it to `flutter_edge_ai`. 0.16.5 still installs and builds, so I used it as you asked. Switching to flutter_edge_ai later would need a Flutter upgrade and API changes. Your call.
+- **Models** (all from the flutter_gemma 0.16.5 example catalog):
+  - Main LLM: **Gemma 4 E2B** (`.litertlm`, 2.4 GB, understands images, public, no token). Picked for the A55's 8 GB RAM.
+  - Smaller fallback: **Gemma 3 1B** (`.task`, 0.5 GB, text only). It is gated on HuggingFace, so it needs a token at build time (see "Phone testing").
+  - Embeddings: **Gecko 110M** (256-token input, 768-dim, 114 MB, public).
+  - The setup screen reads phone RAM from `/proc/meminfo` and recommends E2B if RAM >= ~6 GB, else Gemma 3 1B.
+- **First launch**: a setup screen shows sizes and downloads only when you tap the button (so it never starts a 2.5 GB download on mobile data by itself). "Skip for now" keeps the timeline working without AI. Menu > "AI models" reopens it.
+- **Perception** (`lib/ai/perception.dart`): ML Kit OCR + labels (threshold 0.6, top 5) for every photo, then a Gemma caption (max 40 per run, because each takes seconds), then a Gecko embedding. Runs after each scan, and from Menu > "Run AI on new photos". Has a Stop button. Items remember their level (0 none, 1 OCR+labels, 2 caption), so later runs only do what's missing.
+- **Ask** (`lib/ai/ask_service.dart`, `lib/ui/ask_screen.dart`): parse the date, take that day's evidence, rank by embedding similarity (keyword overlap if no embedder), keep the top 12 (6 for the small model), prompt the LLM to cite [E#] on every sentence, then run the verifier. Every verifier result is saved for the Evaluation screen. Measured times (retrieval/generation/verification) are shown under the answer.
+- **Vector store**: I did NOT use flutter_gemma's built-in vector store (in 0.16 it is qdrant-edge, not sqlite). Embeddings live in our own SQLite `evidence.embedding` column, and search is a plain cosine loop after the date filter. Reason: one database, easy to explain, and a day has at most a few hundred items, so it's fast enough.
+- **Android**: added INTERNET (for the one-time download only), ACCESS_NETWORK_STATE, FOREGROUND_SERVICE, WAKE_LOCK (the large download runs as a foreground service), OpenCL native libs (GPU), minSdk 24, arm64-v8a only.
+
+### Step 6: Sunset scroll, Pour fill, Reduce Motion
+- `lib/ui/effects/sunset_sky.dart`: sky gradient from 8 keyframes (night, dawn, morning, noon, afternoon, sunset, dusk, night) plus a sun/moon on an arc. The hour comes from the event card at the top of the timeline. Cards have a fixed height (128 px), so scroll offset / 128 = card index, and the hour blends smoothly between that card and the next.
+- `lib/ui/effects/pour_glass.dart`: tumbler-shaped glass in the header. Water level = PROVEN share of the day's real (non-travel) events. The level pours over 1.2 s when it changes, with a slow sine-wave surface (one wave per 3 s).
+- Reduce Motion (menu, saved in settings): no sky (plain background), still water, no pour animation.
+
+### Step 7: Evaluation and Benchmark screens
+- `lib/engine/metrics.dart` (pure Dart, unit tested): precision of PROVEN events, how often GUESSED events were right, how often CONTRADICTED events were really wrong, precision of PROVEN sentences, and verifier catch rate = wrong sentences that the verifier did NOT mark PROVEN / all wrong sentences. Every number shows its n ("67% (2/3)"), and shows "no data yet" when n = 0.
+- `lib/ui/evaluation_screen.dart`: two tabs (Events, Answer sentences), each row with ✓ / ✗ (tap again to clear). Marks are saved in `eval_marks` along with the status the app showed at that moment.
+- `lib/ui/benchmark_screen.dart`: choose N = 10/25/50 newest photos, then time OCR, labels, captions (optional, slow), embeddings and the fact engine with Stopwatch on the phone. Saved in `benchmark_runs`. Only real measurements, nothing estimated.
+
 ## Decisions
 - **Plugins stay on the main isolate; only the engine runs in a background isolate.** photo_manager, device_calendar, ML Kit and flutter_gemma do their heavy work in native threads already, and several need the app's Activity (permission dialogs). Running them from a background isolate is risky and I could not test it on your phone. The pure-Dart engine (the CPU-heavy Dart part) runs in `Isolate.run`. If judges ask: "native work is off the UI thread, Dart maths is in a background isolate".
 - **WRITE_CALENDAR permission added**: the device_calendar plugin refuses to read unless both READ and WRITE are granted. LifeCache never writes to the calendar. Android shows a single "Calendar" permission dialog for both.

@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../engine/life_event.dart';
 import 'ask_screen.dart';
+import 'benchmark_screen.dart';
+import 'evaluation_screen.dart';
 import 'effects/pour_glass.dart';
 import 'effects/sunset_sky.dart';
 import 'event_card.dart';
@@ -87,8 +89,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (v == 'motion') appState.setReduceMotion(!appState.reduceMotion);
                   if (v == 'ai') appState.runAi();
                   if (v == 'models') _open(const SetupScreen(fromMenu: true));
+                  if (v == 'eval') _open(const EvaluationScreen());
+                  if (v == 'bench') _open(const BenchmarkScreen());
                 },
                 itemBuilder: (_) => [
+                  const PopupMenuItem(value: 'eval', child: Text('Evaluation')),
+                  const PopupMenuItem(value: 'bench', child: Text('Benchmark')),
                   const PopupMenuItem(value: 'ai', child: Text('Run AI on new photos')),
                   const PopupMenuItem(value: 'models', child: Text('AI models')),
                   CheckedPopupMenuItem(value: 'motion', checked: appState.reduceMotion, child: const Text('Reduce motion')),
