@@ -1,8 +1,9 @@
 import 'dart:io';
-import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_image_labeling/google_mlkit_image_labeling.dart';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../data/database.dart';
@@ -36,53 +37,84 @@ class PerceptionService {
     return labels.take(5).map((l) => l.label).toList();
   }
 
+  /// A 1280 px copy of the photo saved to a temp file. ML Kit reads this much
+  /// faster than a full 50 MP photo, and it is still sharp enough for text.
+  Future<File?> _readableCopy(AssetEntity asset) async {
+    final bytes = await asset.thumbnailDataWithSize(const ThumbnailSize(1280, 1280), quality: 90);
+    if (bytes == null) return null;
+    final file = File('${(await getTemporaryDirectory()).path}/lifecache_read.jpg');
+    return file.writeAsBytes(bytes, flush: true);
+  }
+
   /// A small JPEG for the vision model (768 px is enough and saves memory).
   Future<Uint8List?> smallJpeg(AssetEntity asset) =>
       asset.thumbnailDataWithSize(const ThumbnailSize(768, 768), quality: 85);
 
-  /// Process items that still need perception. Stops early when [shouldStop]
-  /// returns true. At most [maxCaptions] captions per run, because each takes
-  /// several seconds on a phone. Returns how many items were processed.
+  /// Process items that still need perception, newest first, in two passes:
+  ///  1. text + labels for every photo (fast, no Gemma), saved one by one, so
+  ///     closing the app loses nothing and plans can be matched early;
+  ///  2. Gemma captions for at most [maxCaptions] photos (several seconds each).
+  /// Stops early when [shouldStop] returns true. Returns how many were saved.
   Future<int> run({
     required bool Function() shouldStop,
     required void Function(String) onProgress,
-    Future<void> Function()? onBatch, // called every few items to refresh the timeline
+    Future<void> Function()? onBatch, // called now and then to refresh the timeline
+    void Function(int done, int total)? onCount, // for the progress bar
     int maxCaptions = 40,
   }) async {
-    final target = ai.canCaption ? 2 : 1; // 2 = also wants an AI caption
-    final pending = await db.pendingPerception(target);
-    var done = 0, captions = 0;
+    var done = 0;
+    Object? failure; // one bad photo must not stop the rest
 
-    for (final (id, key, level) in pending) {
+    final unread = await db.pendingPerception(1, limit: 100000);
+    for (var i = 0; i < unread.length; i++) {
       if (shouldStop()) break;
-      onProgress('Reading photos with AI: ${done + 1} / ${pending.length}');
-      final asset = await AssetEntity.fromId(key);
-      final file = await asset?.file;
-      if (asset == null || file == null) {
-        // Photo was deleted from the phone: mark done so we don't retry forever.
-        await db.savePerception(id, text: '', labels: const [], caption: '', level: 2);
-        continue;
+      final (id, key, _) = unread[i];
+      onProgress('Reading your photos: ${i + 1} of ${unread.length}');
+      onCount?.call(i, unread.length);
+      try {
+        final asset = await AssetEntity.fromId(key);
+        final file = asset == null ? null : await _readableCopy(asset);
+        if (file == null) {
+          // Photo was deleted from the phone: mark done so we don't retry forever.
+          await db.savePerception(id, text: '', labels: const [], caption: '', level: 2);
+          continue;
+        }
+        await db.savePerception(id,
+            text: await readText(file), labels: await readLabels(file), caption: '', level: 1);
+        done++;
+        if (done == 5 || done % 50 == 0) await onBatch?.call();
+      } catch (e) {
+        failure = e;
+        debugPrint('Perception failed for item $id: $e');
       }
-      // Keep earlier OCR/labels if this item already had them.
-      final old = await db.evidenceById(id);
-      final text = level >= 1 ? old!.text : await readText(file);
-      final labels = level >= 1 ? old!.labels : await readLabels(file);
-
-      var caption = old?.caption ?? '';
-      var newLevel = 1;
-      if (target == 2 && captions < maxCaptions) {
-        final bytes = await smallJpeg(asset);
-        if (bytes != null) caption = await ai.caption(bytes) ?? caption;
-        captions++;
-        newLevel = 2;
-      }
-      // Already had OCR and no caption was added this run: nothing new to save
-      // (saving would needlessly clear its embedding).
-      if (level >= 1 && newLevel == 1) continue;
-      await db.savePerception(id, text: text, labels: labels, caption: caption, level: newLevel);
-      done++;
-      if (done % 5 == 0) await onBatch?.call();
     }
+    if (done > 0) await onBatch?.call();
+
+    if (ai.canCaption) {
+      final uncaptioned = await db.pendingPerception(2, limit: maxCaptions);
+      for (var i = 0; i < uncaptioned.length; i++) {
+        if (shouldStop()) break;
+        final (id, key, level) = uncaptioned[i];
+        if (level < 1) continue; // its text reading failed above
+        onProgress('AI is describing your newest photos: ${i + 1} of ${uncaptioned.length}');
+        onCount?.call(i, uncaptioned.length);
+        try {
+          final asset = await AssetEntity.fromId(key);
+          final bytes = asset == null ? null : await smallJpeg(asset);
+          final caption = bytes == null ? null : await ai.caption(bytes);
+          if (caption == null) continue; // try again next run
+          final old = (await db.evidenceById(id))!;
+          await db.savePerception(id, text: old.text, labels: old.labels, caption: caption, level: 2);
+          done++;
+          if (done % 5 == 0) await onBatch?.call();
+        } catch (e) {
+          failure = e;
+          debugPrint('Caption failed for item $id: $e');
+        }
+      }
+    }
+
+    if (done == 0 && failure != null) throw failure;
     await embedPending(shouldStop: shouldStop, onProgress: onProgress);
     return done;
   }
@@ -93,7 +125,7 @@ class PerceptionService {
     final items = await db.pendingEmbedding();
     for (var i = 0; i < items.length; i++) {
       if (shouldStop()) return;
-      onProgress('Building semantic memory: ${i + 1} / ${items.length}');
+      onProgress('Building search memory: ${i + 1} of ${items.length}');
       final vector = await ai.embedDocument(textForEmbedding(items[i]));
       if (vector != null) await db.saveEmbedding(items[i].id, vector);
     }

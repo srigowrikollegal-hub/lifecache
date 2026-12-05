@@ -132,6 +132,15 @@ void main() {
       expect(e.title, 'Team review');
       expect(e.why.belief, closeTo(0.3, 1e-9));
     });
+    test('photo events are named from text read in them, then from labels', () {
+      final shot = EvidenceItem(id: 1, source: EvidenceSource.screenshot, time: at(9, 0), text: 'Boarding pass 6E 512 BLR to DEL');
+      expect(buildEvents([shot]).single.title, '"Boarding pass BLR to DEL"');
+      final pics = [
+        EvidenceItem(id: 2, source: EvidenceSource.photo, time: at(12, 0), labels: ['Food', 'Table']),
+        EvidenceItem(id: 3, source: EvidenceSource.photo, time: at(12, 5), labels: ['Food']),
+      ];
+      expect(buildEvents(pics).single.title, 'Photos of food, table');
+    });
     EvidenceItem plan(int id, DateTime from, DateTime to, String title) =>
         EvidenceItem(id: id, source: EvidenceSource.calendar, time: from, endTime: to, caption: title);
 

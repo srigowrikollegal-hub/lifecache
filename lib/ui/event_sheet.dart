@@ -150,7 +150,7 @@ class EvidenceTile extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
-            child: SizedBox(width: 64, height: 64, child: _Thumb(item: item)),
+            child: SizedBox(width: 64, height: 64, child: PhotoThumb(item: item)),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -176,29 +176,48 @@ class EvidenceTile extends StatelessWidget {
 }
 
 /// Loads a small thumbnail of the photo from the phone's gallery.
-class _Thumb extends StatelessWidget {
-  const _Thumb({required this.item});
+/// Thumbnails are kept in memory, so scrolling the timeline doesn't reload them.
+class PhotoThumb extends StatefulWidget {
+  const PhotoThumb({super.key, required this.item});
   final EvidenceItem item;
 
-  Future<Uint8List?> _load() async {
-    final asset = await AssetEntity.fromId(item.sourceKey);
-    return asset?.thumbnailDataWithSize(const ThumbnailSize(160, 160));
+  @override
+  State<PhotoThumb> createState() => _PhotoThumbState();
+}
+
+class _PhotoThumbState extends State<PhotoThumb> {
+  static final _cache = <String, Future<Uint8List?>>{};
+  Future<Uint8List?>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    final key = widget.item.sourceKey;
+    if (_isPhoto) {
+      _future = _cache.putIfAbsent(key, () async {
+        final asset = await AssetEntity.fromId(key);
+        return asset?.thumbnailDataWithSize(const ThumbnailSize(160, 160));
+      });
+    }
   }
+
+  bool get _isPhoto =>
+      widget.item.source != EvidenceSource.userConfirmed &&
+      widget.item.source != EvidenceSource.calendar &&
+      widget.item.sourceKey.isNotEmpty;
 
   @override
   Widget build(BuildContext context) {
     final bg = Theme.of(context).colorScheme.surfaceContainerHighest;
-    if (item.source == EvidenceSource.userConfirmed) {
+    if (widget.item.source == EvidenceSource.userConfirmed) {
       return ColoredBox(color: bg, child: const Icon(Icons.verified_user_outlined));
     }
-    if (item.source == EvidenceSource.calendar || item.sourceKey.isEmpty) {
-      return ColoredBox(color: bg, child: const Icon(Icons.calendar_month));
-    }
+    if (!_isPhoto) return ColoredBox(color: bg, child: const Icon(Icons.calendar_month));
     return FutureBuilder<Uint8List?>(
-      future: _load(),
+      future: _future,
       builder: (context, snap) => snap.data == null
           ? ColoredBox(color: bg, child: const Icon(Icons.image_outlined))
-          : Image.memory(snap.data!, fit: BoxFit.cover),
+          : Image.memory(snap.data!, fit: BoxFit.cover, gaplessPlayback: true),
     );
   }
 }

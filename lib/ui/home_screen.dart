@@ -13,6 +13,7 @@ import 'effects/sunset_sky.dart';
 import 'event_card.dart';
 import 'event_sheet.dart';
 import 'format.dart';
+import 'guide_screen.dart';
 import 'setup_screen.dart';
 
 /// The main screen: one day's timeline of event cards.
@@ -31,6 +32,10 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _scroll.addListener(_updateSky);
+    // First time on this screen: show the welcome guide.
+    if (!appState.seenGuide) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _open(const GuideScreen()));
+    }
   }
 
   @override
@@ -83,6 +88,11 @@ class _HomeScreenState extends State<HomeScreen> {
             title: const Text('LifeCache'),
             actions: [
               IconButton(
+                tooltip: 'How LifeCache works',
+                onPressed: () => _open(const GuideScreen()),
+                icon: const Icon(Icons.help_outline),
+              ),
+              IconButton(
                 tooltip: 'Scan phone for new photos and calendar',
                 onPressed: appState.busy ? null : _scan,
                 icon: const Icon(Icons.refresh),
@@ -123,12 +133,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       'Choose Permissions > Photos and videos > Allow all, then tap refresh.'),
                   actions: const [TextButton(onPressed: PhotoManager.openSetting, child: Text('Open settings'))],
                 ),
-              if (appState.busy) LinearProgressIndicator(semanticsLabel: appState.status),
-              if (appState.busy)
-                Row(children: [
-                  Expanded(child: Padding(padding: const EdgeInsets.all(8), child: Text(appState.status))),
-                  TextButton(onPressed: appState.stopAi, child: const Text('Stop AI')),
-                ]),
+              if (appState.busy) _AiProgress(),
+              if (!appState.busy && events.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Text('Tap a card to see its photos and why it got its label.',
+                      style: Theme.of(context).textTheme.bodySmall),
+                ),
               if (!appState.busy && appState.ai.lastError != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -216,6 +227,36 @@ class _DayHeader extends StatelessWidget {
           ),
           IconButton(tooltip: 'Next day', onPressed: () => appState.stepDay(1), icon: const Icon(Icons.chevron_right)),
         ],
+      ),
+    );
+  }
+}
+
+/// Shows what the app is doing right now, in plain words, with a progress bar.
+class _AiProgress extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    final reading = appState.progress != null;
+    return Card(
+      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.auto_awesome, size: 18),
+            const SizedBox(width: 8),
+            Expanded(child: Text(appState.status.isEmpty ? 'Working...' : appState.status, style: t.titleSmall)),
+            TextButton(onPressed: appState.stopAi, child: const Text('Pause')),
+          ]),
+          const SizedBox(height: 6),
+          LinearProgressIndicator(value: appState.progress, semanticsLabel: appState.status),
+          if (reading) ...[
+            const SizedBox(height: 6),
+            Text('On-device AI, nothing is uploaded. Cards get names and photos are matched to plans as they are read. '
+                'Keep the app open.', style: t.bodySmall),
+          ],
+        ]),
       ),
     );
   }

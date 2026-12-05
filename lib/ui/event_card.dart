@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../engine/evidence.dart';
 import '../engine/life_event.dart';
+import 'event_sheet.dart';
 import 'format.dart';
 
 /// Fixed card height, so the sunset sky can tell which card is on screen.
-const double cardExtent = 128;
+const double cardExtent = 172;
 
 /// One event on the timeline.
 /// PROVEN = solid border, GUESSED = dashed border, CONTRADICTED = red border + reason.
@@ -34,14 +36,16 @@ class EventCard extends StatelessWidget {
           const SizedBox(height: 6),
           Text(event.title,
               maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
+          const SizedBox(height: 6),
+          _PhotoStrip(event: event),
+          const SizedBox(height: 6),
           Text(
             event.status == ClaimStatus.contradicted
                 ? event.why.contradictions.first
                 : event.isTravel
                     ? 'Inferred from a gap. No direct evidence.'
-                    : '${event.items.length} evidence item${event.items.length == 1 ? '' : 's'} · belief ${pct(belief)}',
-            maxLines: 2,
+                    : '${_whatsInside(event.items)} · belief ${pct(belief)}',
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(
                 color: event.status == ClaimStatus.contradicted ? color : theme.colorScheme.onSurfaceVariant),
@@ -69,6 +73,64 @@ class EventCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// "3 photos · 1 screenshot · 1 calendar entry": what this event is built from.
+String _whatsInside(List<EvidenceItem> items) {
+  int count(bool Function(EvidenceSource) test) => items.where((e) => test(e.source)).length;
+  String part(int n, String word) => n == 1 ? '1 $word' : '$n ${word}s';
+  final photos = count((s) => s == EvidenceSource.photo || s == EvidenceSource.gpsPhoto);
+  final shots = count((s) => s == EvidenceSource.screenshot);
+  final cal = count((s) => s == EvidenceSource.calendar);
+  final you = count((s) => s == EvidenceSource.userConfirmed);
+  return [
+    if (photos > 0) part(photos, 'photo'),
+    if (shots > 0) part(shots, 'screenshot'),
+    if (cal > 0) part(cal, 'calendar entry').replaceAll('entrys', 'entries'),
+    if (you > 0) 'confirmed by you',
+  ].join(' · ');
+}
+
+/// Small previews of the photos behind an event, so you can see what it is.
+class _PhotoStrip extends StatelessWidget {
+  const _PhotoStrip({required this.event});
+  final LifeEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = event.items
+        .where((e) => e.source != EvidenceSource.calendar && e.source != EvidenceSource.userConfirmed)
+        .toList();
+    final style = Theme.of(context).textTheme.bodySmall;
+    if (photos.isEmpty) {
+      return SizedBox(
+        height: 44,
+        child: Row(children: [
+          Icon(event.isTravel ? Icons.route : Icons.calendar_month, size: 18, color: style?.color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(event.isTravel ? 'No photos: the app guessed you were travelling.' : 'From your calendar only, no photos.',
+                style: style),
+          ),
+        ]),
+      );
+    }
+    final shown = photos.take(5).toList();
+    return SizedBox(
+      height: 44,
+      child: Row(children: [
+        for (final p in shown)
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(6),
+              child: SizedBox(width: 44, height: 44, child: PhotoThumb(key: ValueKey(p.id), item: p)),
+            ),
+          ),
+        if (photos.length > shown.length) Text('+${photos.length - shown.length}', style: style),
+      ]),
     );
   }
 }

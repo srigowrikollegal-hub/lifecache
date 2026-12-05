@@ -86,6 +86,7 @@ Autonomous build session, 4 Dec 2026. Every decision I made on my own is listed 
 - **E9. README.** `README.md`: problem, what the app does, architecture diagram, build steps, every package and model with versions, AI tools used (Claude Code as coding assistant; the app itself only uses on-device AI), honesty rules, known limits, and the roadmap (smartwatch data, messages and email with consent, iOS, encrypted backup, caregiver dashboard, memory-clinic pilot).
 
 ## Decisions
+- **Perception now runs in two passes (phone testing, 5 Dec).** On the A55, Android closed the backgrounded app for memory before the first Gemma caption finished, and nothing had been saved, so 0 photos were ever read. Now ML Kit text + labels are saved photo by photo first; captions come afterwards. One failing photo no longer aborts the run. Cards without a caption are named "Photos of <two most common labels>".
 - **Calendar entries now need a content match, not just time overlap (phone testing, 5 Dec; changes the CLAUDE.md rule).** Found on the phone: a calendar reminder took three unrelated photos from its time slot and showed 99% PROVEN. Now a photo/screenshot counts for a plan only if its OCR text, labels or caption share a word with the plan's title (general words like "meeting", "plan" ignored; `lib/engine/plan_match.dart`). Otherwise the plan stays GUESSED (0.3), the photos form their own event, and the Why panel says why. Limits: before the AI has read a photo it cannot match; synonyms and non-English titles don't match (errs towards GUESSED). A semantic-similarity match was not added because its threshold has not been measured.
 - Also fixed there: after one calendar entry joined a photo group, an overlapping second entry could no longer see that group.
 - **Partial photo access** ("selected photos only") made new photos invisible. The home screen now warns and links to Settings, and the next full-access scan re-reads all 30 days.
@@ -155,3 +156,10 @@ Models (downloaded once from HuggingFace, then used offline):
 - Gemma 3 1B IT, `litert-community/Gemma3-1B-IT/gemma3-1b-it-int4.task` (0.5 GB, text only, gated): fallback LLM
 - Gecko 110M en, `litert-community/Gecko-110m-en/Gecko_256_quant.tflite` + `sentencepiece.model` (114 MB): embeddings
 - ML Kit text recognition and image labeling base models (bundled by the ML Kit packages)
+
+- 6 Dec, phone feedback "no guide, cards just say photos, no image scanning": the AI had read 0 of 616 photos
+  because reading only started after tapping refresh. Now: scan + AI start automatically when the app opens;
+  a progress card says what the AI is doing; ML Kit reads a 1280 px copy (faster, less memory); every card shows
+  previews of its photos and what it is built from; photo-only events are named from text read in them, then
+  labels; a 4-page welcome guide shows once and from the "?" button. Verified on phone: 34 photos read in the first minute.
+

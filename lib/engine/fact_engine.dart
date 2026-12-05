@@ -203,15 +203,29 @@ String? _burstNote(Map<int, int> dupes) {
   return 'Burst: ${parts.join('; ')} (near-identical shots of the same moment add no extra belief).';
 }
 
-/// Pick a short title: calendar name first, then an AI caption, then labels.
+/// Pick a short title: calendar name, then AI caption, then text read in a photo, then labels.
 String _titleFor(List<EvidenceItem> real, List<EvidenceItem> cal) {
   if (cal.isNotEmpty && cal.first.caption.isNotEmpty) return cal.first.caption;
   if (real.isEmpty) return 'Calendar entry';
   for (final e in real) {
     if (e.caption.isNotEmpty) return e.caption;
   }
-  final labels = real.expand((e) => e.labels).toList();
-  if (labels.isNotEmpty) return labels.take(2).join(', ');
+  // No caption yet: use the first words of text read from a screenshot or slide.
+  for (final e in real) {
+    final words = e.text.split(' ').where((w) => RegExp(r'[A-Za-z]{2}').hasMatch(w)).take(6).toList();
+    if (words.length >= 2) return '"${words.join(' ')}"';
+  }
+  // No text either: name it by the two things seen in the most photos.
+  final counts = <String, int>{};
+  for (final e in real) {
+    for (final l in e.labels.toSet()) {
+      counts[l] = (counts[l] ?? 0) + 1;
+    }
+  }
+  if (counts.isNotEmpty) {
+    final names = counts.keys.toList()..sort((a, b) => counts[b]!.compareTo(counts[a]!));
+    return 'Photos of ${names.take(2).join(', ').toLowerCase()}';
+  }
   if (real.every((e) => e.source == EvidenceSource.screenshot)) {
     return real.length == 1 ? 'Screenshot' : '${real.length} screenshots';
   }

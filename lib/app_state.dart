@@ -26,6 +26,8 @@ class AppState extends ChangeNotifier {
   DateTime selectedDay = _dayOf(DateTime.now());
   bool busy = false; // a scan or AI job is running
   String status = ''; // short message shown while busy
+  double? progress; // 0..1 while the AI reads photos, null otherwise
+  bool seenGuide = true; // false until the welcome guide has been shown once
   bool reduceMotion = false;
   bool ready = false;
   AnswerLanguage answerLanguage = AnswerLanguage.english; // language of Ask answers
@@ -52,6 +54,7 @@ class AppState extends ChangeNotifier {
     asker = AskService(db, ai);
     setupDone = (await db.getSetting('setup_done')) == '1';
     reduceMotion = (await db.getSetting('reduce_motion')) == '1';
+    seenGuide = (await db.getSetting('seen_guide')) == '1';
     lockEnabled = (await db.getSetting('lock')) == '1';
     final lang = await db.getSetting('answer_language');
     answerLanguage = AnswerLanguage.values.where((l) => l.name == lang).firstOrNull ?? AnswerLanguage.english;
@@ -68,6 +71,28 @@ class AppState extends ChangeNotifier {
     // Open on the most recent day that has events.
     if (events.isNotEmpty) selectedDay = _dayOf(events.last.start);
     ready = true;
+    notifyListeners();
+    // Look for new photos and read them straight away, no button needed.
+    if (setupDone && !locked) _autoScan();
+  }
+
+  /// Scan + AI in the background when the app opens. Errors show on the home screen.
+  bool _autoScanned = false; // only once per app start
+
+  Future<void> _autoScan() async {
+    if (_autoScanned) return;
+    _autoScanned = true;
+    try {
+      await scan();
+    } catch (e) {
+      ai.lastError = 'Scan failed: $e';
+      notifyListeners();
+    }
+  }
+
+  Future<void> markGuideSeen() async {
+    seenGuide = true;
+    await db.setSetting('seen_guide', '1');
     notifyListeners();
   }
 
@@ -144,6 +169,7 @@ class AppState extends ChangeNotifier {
       final n = await perception.run(
         shouldStop: () => _stopRequested,
         onProgress: setStatus,
+        onCount: (done, total) => progress = total == 0 ? null : done / total,
         // Show results early: newest photos are read first.
         onBatch: () async {
           events = await ingest.rebuildEvents();
@@ -157,6 +183,9 @@ class AppState extends ChangeNotifier {
       }
     } catch (e) {
       ai.lastError = 'AI step failed: $e';
+      debugPrint(ai.lastError);
+    } finally {
+      progress = null;
     }
   }
 
@@ -167,6 +196,7 @@ class AppState extends ChangeNotifier {
     setupDone = true;
     await db.setSetting('setup_done', '1');
     notifyListeners();
+    _autoScan(); // first scan starts right after setup
   }
 
   /// Recompute events from what is in the database (e.g. after AI captions).
@@ -194,6 +224,7 @@ class AppState extends ChangeNotifier {
     lockError = '';
     if (await _checkUser('Unlock LifeCache')) locked = false;
     notifyListeners();
+    if (!locked && setupDone) _autoScan(); // first unlock after opening the app
   }
 
   /// Lock again when the app goes to the background (only if the lock is on).
