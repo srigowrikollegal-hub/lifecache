@@ -29,6 +29,7 @@ class AppState extends ChangeNotifier {
   bool reduceMotion = false;
   bool ready = false;
   AnswerLanguage answerLanguage = AnswerLanguage.english; // language of Ask answers
+  bool photoLimited = false; // Android only lets us see the photos you picked
   bool nightlyEnabled = false; // 9 pm "Today: X proven..." notification
   final notifications = NotificationService();
   bool lockEnabled = false; // fingerprint lock turned on in the menu
@@ -57,6 +58,7 @@ class AppState extends ChangeNotifier {
     locked = lockEnabled;
     events = await db.loadEvents();
     nightlyEnabled = (await db.getSetting('nightly')) == '1';
+    photoLimited = (await db.getSetting('photo_access')) == 'limited';
     try {
       await notifications.init();
       if (nightlyEnabled) await notifications.scheduleTonight(events);
@@ -110,7 +112,7 @@ class AppState extends ChangeNotifier {
     busy = true;
     setStatus('Asking for permission...');
     try {
-      final result = await ingest.scan(onProgress: setStatus);
+      final result = await ingest.scan(onProgress: setStatus, onAccess: (limited) => photoLimited = limited);
       setStatus('Building timeline...');
       events = await ingest.rebuildEvents();
       _updateNightly();
@@ -139,7 +141,15 @@ class AppState extends ChangeNotifier {
   Future<void> _perceive() async {
     _stopRequested = false;
     try {
-      final n = await perception.run(shouldStop: () => _stopRequested, onProgress: setStatus);
+      final n = await perception.run(
+        shouldStop: () => _stopRequested,
+        onProgress: setStatus,
+        // Show results early: newest photos are read first.
+        onBatch: () async {
+          events = await ingest.rebuildEvents();
+          notifyListeners();
+        },
+      );
       if (n > 0 || ai.hasEmbedder) {
         setStatus('Updating timeline...');
         events = await ingest.rebuildEvents(); // captions + embeddings improve clusters and titles

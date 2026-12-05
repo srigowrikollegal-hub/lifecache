@@ -18,6 +18,7 @@ to know which parts are backed by evidence and which are guesses.
 ## What LifeCache does
 
 - **Timeline of events** built from photo time + GPS, screenshot text and calendar entries.
+- **Plans are not proof**: a photo counts for a calendar entry only if its content mentions it, not just because it was taken then.
 - **Status on every event**, decided by maths, never by the AI:
   - PROVEN (solid card): Dempster-Shafer belief of 70% or more.
   - GUESSED (dashed card): not enough evidence. Inferred "Travel" gaps are always GUESSED.

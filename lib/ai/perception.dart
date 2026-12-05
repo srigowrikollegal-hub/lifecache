@@ -46,6 +46,7 @@ class PerceptionService {
   Future<int> run({
     required bool Function() shouldStop,
     required void Function(String) onProgress,
+    Future<void> Function()? onBatch, // called every few items to refresh the timeline
     int maxCaptions = 40,
   }) async {
     final target = ai.canCaption ? 2 : 1; // 2 = also wants an AI caption
@@ -80,6 +81,7 @@ class PerceptionService {
       if (level >= 1 && newLevel == 1) continue;
       await db.savePerception(id, text: text, labels: labels, caption: caption, level: newLevel);
       done++;
+      if (done % 5 == 0) await onBatch?.call();
     }
     await embedPending(shouldStop: shouldStop, onProgress: onProgress);
     return done;

@@ -14,7 +14,8 @@ class ScanResult {
   final int newCalendar;
   final bool photoPermission;
   final bool calendarPermission;
-  const ScanResult(this.newPhotos, this.newCalendar, this.photoPermission, this.calendarPermission);
+  final bool photoLimited; // Android "selected photos only": new photos are invisible
+  const ScanResult(this.newPhotos, this.newCalendar, this.photoPermission, this.calendarPermission, this.photoLimited);
 }
 
 /// Reads photos and calendar entries from the phone into the database.
@@ -29,20 +30,27 @@ class IngestService {
   );
 
   /// Ask for photo (with location) and calendar access.
-  Future<(bool, bool)> requestPermissions() async {
+  /// Returns (photos readable, calendar readable, only some photos allowed).
+  Future<(bool, bool, bool)> requestPermissions() async {
     final photo = await PhotoManager.requestPermissionExtend(requestOption: _photoPermission);
     final cal = await _calendar.requestPermissions();
-    return (photo.hasAccess, cal.isSuccess && (cal.data ?? false));
+    return (photo.hasAccess, cal.isSuccess && (cal.data ?? false), photo == PermissionState.limited);
   }
 
   /// Scan the last [days] days. Only looks at items newer than the last scan
   /// (minus a 1-day safety margin for photos that sync late).
-  Future<ScanResult> scan({int days = 30, void Function(String)? onProgress}) async {
-    final (photoOk, calOk) = await requestPermissions();
+  /// If photo access was ever partial, old photos may have been hidden, so the
+  /// whole window is read again until one scan with full access has finished.
+  /// [onAccess] reports partial access straight away, before the slow work.
+  Future<ScanResult> scan(
+      {int days = 30, void Function(String)? onProgress, void Function(bool limited)? onAccess}) async {
+    final (photoOk, calOk, limited) = await requestPermissions();
+    onAccess?.call(limited);
+    final fullLastTime = await db.getSetting('photo_access') == 'full';
     final now = DateTime.now();
     var from = now.subtract(Duration(days: days));
     final last = await db.getSetting('last_scan_ms');
-    if (last != null) {
+    if (last != null && fullLastTime && !limited) {
       final lastScan = DateTime.fromMillisecondsSinceEpoch(int.parse(last)).subtract(const Duration(days: 1));
       if (lastScan.isAfter(from)) from = lastScan;
     }
@@ -52,7 +60,8 @@ class IngestService {
     if (photoOk) photos = await _scanPhotos(from, now, known, onProgress);
     if (calOk) calendar = await _scanCalendar(from, now, known);
     await db.setSetting('last_scan_ms', now.millisecondsSinceEpoch.toString());
-    return ScanResult(photos, calendar, photoOk, calOk);
+    await db.setSetting('photo_access', !photoOk ? 'none' : (limited ? 'limited' : 'full'));
+    return ScanResult(photos, calendar, photoOk, calOk, limited);
   }
 
   Future<int> _scanPhotos(DateTime from, DateTime to, Set<String> known, void Function(String)? onProgress) async {

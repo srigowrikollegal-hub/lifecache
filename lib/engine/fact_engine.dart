@@ -6,6 +6,7 @@ import 'evidence.dart';
 import 'feedback.dart';
 import 'gaps.dart';
 import 'life_event.dart';
+import 'plan_match.dart';
 
 /// All engine thresholds in one place.
 class EngineSettings {
@@ -38,30 +39,53 @@ List<LifeEvent> buildEvents(List<EvidenceItem> evidence, [EngineSettings s = con
   // 1. Group photos/screenshots into clusters (ST-DBSCAN).
   final groups = clusterEvidence(evidence, s.cluster).map((c) => List<EvidenceItem>.of(c)).toList();
 
-  // 2. Attach each calendar entry to the group it overlaps most in time.
-  final calendarOnly = <List<EvidenceItem>>[];
+  // 2. A calendar entry takes only the photos that overlap its time AND whose
+  // content mentions it. Time alone proves nothing about the plan.
   final calendar = evidence.where((e) => e.source == EvidenceSource.calendar).toList()
     ..sort((a, b) => a.time.compareTo(b.time));
+  final planGroups = <List<EvidenceItem>>[]; // plan + its matching photos (or just the plan)
+  final notes = <int, String>{}; // evidence id -> why something was not linked
   for (final cal in calendar) {
-    List<EvidenceItem>? best;
-    var bestOverlap = Duration.zero;
+    List<EvidenceItem>? from;
+    var matched = <EvidenceItem>[];
+    final words = <String>{};
+    var unmatched = 0; // photos in the plan's time that don't mention it
+    final overlapping = <List<EvidenceItem>>[];
     for (final g in groups) {
-      final o = overlapOf(cal.time, cal.end, g.first.time, g.last.time);
-      if (o > bestOverlap) {
-        bestOverlap = o;
-        best = g;
+      if (g.isEmpty || overlapOf(cal.time, cal.end, g.first.time, g.last.time) == Duration.zero) continue;
+      overlapping.add(g);
+      final hits = g.where((e) => planWordsIn(cal, e).isNotEmpty).toList();
+      unmatched += g.length - hits.length;
+      if (hits.length > matched.length) {
+        matched = hits;
+        from = g;
       }
     }
-    if (best != null) {
-      best.add(cal);
+    if (from == null) {
+      planGroups.add([cal]);
+      if (unmatched > 0) {
+        notes[cal.id] = 'Planned only: $unmatched photo(s) or screenshot(s) were taken in this time, '
+            'but nothing in them mentions "${cal.caption}", so they are not counted.';
+        for (final g in overlapping) {
+          notes[g.first.id] = 'Taken during "${cal.caption}", but nothing in these mentions it, '
+              'so they are not proof of that plan.';
+        }
+      }
     } else {
-      calendarOnly.add([cal]); // planned, but no other evidence
+      for (final e in matched) {
+        words.addAll(planWordsIn(cal, e));
+        from.remove(e);
+      }
+      planGroups.add([...matched, cal]);
+      notes[cal.id] = 'Linked to the plan because ${matched.map((e) => e.label).join(', ')} '
+          'mention: ${words.join(', ')}.';
     }
   }
+  groups.removeWhere((g) => g.isEmpty);
 
   // 2b. Attach each user confirmation to the group holding its anchor evidence.
   // If that evidence was forgotten, the confirmation has nothing to confirm and is ignored.
-  final allGroups = [...groups, ...calendarOnly];
+  final allGroups = [...groups, ...planGroups];
   for (final c in confirms) {
     final anchor = confirmAnchor(c);
     for (final g in allGroups) {
@@ -73,7 +97,9 @@ List<LifeEvent> buildEvents(List<EvidenceItem> evidence, [EngineSettings s = con
   }
 
   // 3. Make an event from each group and score it.
-  final events = [for (final g in allGroups) _makeEvent(g, s)];
+  final events = [
+    for (final g in allGroups) _makeEvent(g, s, [for (final e in g) if (notes[e.id] != null) notes[e.id]!]),
+  ];
 
   // 4. Contradictions: impossible speed or overlapping events far apart.
   final byKey = {for (final e in events) e.key: e};
@@ -105,7 +131,7 @@ List<LifeEvent> buildEvents(List<EvidenceItem> evidence, [EngineSettings s = con
   return events;
 }
 
-LifeEvent _makeEvent(List<EvidenceItem> items, EngineSettings s) {
+LifeEvent _makeEvent(List<EvidenceItem> items, EngineSettings s, List<String> linkNotes) {
   items.sort((a, b) => a.time.compareTo(b.time));
   // "Real" = photos and screenshots. User confirmations don't set time or title.
   final real = items
@@ -143,7 +169,7 @@ LifeEvent _makeEvent(List<EvidenceItem> items, EngineSettings s) {
   // Key from the smallest non-user id, so confirming does not change the key.
   final keyItems = items.where((e) => e.source != EvidenceSource.userConfirmed);
   final minId = keyItems.map((e) => e.id).reduce((a, b) => a < b ? a : b);
-  final notes = [_burstNote(dupes), feedbackNote(items.map((e) => e.source), s.wrongReports, s.feedback)]
+  final notes = [...linkNotes, _burstNote(dupes), feedbackNote(items.map((e) => e.source), s.wrongReports, s.feedback)]
       .whereType<String>()
       .toList();
   return LifeEvent(

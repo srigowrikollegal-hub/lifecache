@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:photo_manager/photo_manager.dart';
 
 import '../app_state.dart';
 import '../engine/life_event.dart';
@@ -116,6 +117,12 @@ class _HomeScreenState extends State<HomeScreen> {
           body: Column(
             children: [
               _DayHeader(events: events),
+              if (appState.photoLimited)
+                MaterialBanner(
+                  content: const Text('LifeCache can only see the photos you picked, so new photos are missed. '
+                      'Choose Permissions > Photos and videos > Allow all, then tap refresh.'),
+                  actions: const [TextButton(onPressed: PhotoManager.openSetting, child: Text('Open settings'))],
+                ),
               if (appState.busy) LinearProgressIndicator(semanticsLabel: appState.status),
               if (appState.busy)
                 Row(children: [

@@ -132,16 +132,57 @@ void main() {
       expect(e.title, 'Team review');
       expect(e.why.belief, closeTo(0.3, 1e-9));
     });
-    test('calendar attaches by overlap and lifts belief to PROVEN', () {
-      final cal = EvidenceItem(
-          id: 9, source: EvidenceSource.calendar, time: at(9, 30), endTime: at(10, 30), caption: 'Presentation');
-      final e = buildEvents([photo(1, at(10, 0)), cal]).single;
+    EvidenceItem plan(int id, DateTime from, DateTime to, String title) =>
+        EvidenceItem(id: id, source: EvidenceSource.calendar, time: from, endTime: to, caption: title);
+
+    test('a photo that mentions the plan lifts it to PROVEN', () {
+      final e = buildEvents([
+        photo(1, at(10, 0), caption: 'Slides of a presentation'),
+        plan(9, at(9, 30), at(10, 30), 'Presentation'),
+      ]).single;
       expect(e.items.length, 2);
       expect(e.title, 'Presentation');
       expect(e.why.belief, closeTo(0.72, 1e-9));
       expect(e.status, ClaimStatus.proven);
       expect(e.why.steps.length, 2);
+      expect(e.why.note, contains('E1 mention: presentation'));
     });
+
+    test('unrelated photos in the same time slot never prove a plan', () {
+      final events = buildEvents([
+        photo(1, at(17, 9), lat: latA, lng: lngA, caption: 'A web page on a laptop'),
+        photo(2, at(17, 19), lat: latA, lng: lngA, caption: 'A poster'),
+        plan(9, at(17, 0), at(18, 0), 'Flight to Delhi'),
+      ]);
+      final flight = events.firstWhere((e) => e.title == 'Flight to Delhi');
+      expect(flight.items.map((e) => e.id), [9]);
+      expect(flight.status, ClaimStatus.guessed);
+      expect(flight.why.belief, closeTo(0.3, 1e-9));
+      expect(flight.why.note, contains('nothing in them mentions'));
+      final photos = events.firstWhere((e) => e.title != 'Flight to Delhi');
+      expect(photos.items.map((e) => e.id), [1, 2]);
+    });
+
+    test('a second overlapping plan can still take the photo that matches it', () {
+      final events = buildEvents([
+        photo(1, at(17, 9), caption: 'Hackathon demo tips'),
+        photo(2, at(17, 19), caption: 'A poster'),
+        plan(8, at(17, 0), at(18, 0), 'Flight to Delhi'),
+        plan(9, at(17, 5), at(18, 15), 'Project demo'),
+      ]);
+      expect(events.firstWhere((e) => e.title == 'Project demo').items.map((e) => e.id), unorderedEquals([1, 9]));
+      expect(events.firstWhere((e) => e.title == 'Flight to Delhi').items.map((e) => e.id), [8]);
+      expect(events.length, 3); // two plans + the unrelated poster
+    });
+
+    test('general words do not link a photo to a plan', () {
+      final events = buildEvents([
+        photo(1, at(10, 0), caption: 'YouTube family plan for today'),
+        plan(9, at(9, 30), at(10, 30), 'Plan for the day'),
+      ]);
+      expect(events.length, 2);
+    });
+
     test('speed contradiction: 30 km in 10 min', () {
       final ev = buildEvents([
         photo(1, at(10, 0), lat: latA, lng: lngA),
