@@ -69,14 +69,21 @@ class IngestService {
   /// How many received pictures the last scan skipped (shown to the user).
   int skippedReceived = 0;
 
-  /// Once: remove received pictures that older versions added to the database.
+  /// Once: remove received pictures that older versions added to the database,
+  /// and fill in the app name of older screenshots.
   Future<void> _dropReceivedOnce() async {
-    if ((await db.getSetting('origin_filter')) == '1') return;
+    if ((await db.getSetting('origin_filter')) == '2') return; // v2 also fills in screenshot app names
     for (final (id, key) in await db.photoKeys()) {
       final asset = await AssetEntity.fromId(key);
-      if (asset != null && isReceivedMedia(asset.relativePath ?? '')) await db.deleteEvidence(id);
+      if (asset == null) continue;
+      if (isReceivedMedia(asset.relativePath ?? '')) {
+        await db.deleteEvidence(id);
+      } else {
+        final app = appFromScreenshotName(asset.title ?? '');
+        if (app.isNotEmpty) await db.setApp(id, app);
+      }
     }
-    await db.setSetting('origin_filter', '1');
+    await db.setSetting('origin_filter', '2');
   }
 
   Future<int> _scanPhotos(DateTime from, DateTime to, Set<String> known, void Function(String)? onProgress) async {
@@ -108,7 +115,9 @@ class IngestService {
         final source = isScreenshot
             ? EvidenceSource.screenshot
             : (lat != null ? EvidenceSource.gpsPhoto : EvidenceSource.photo);
-        if (await db.insertEvidence(sourceKey: a.id, source: source, time: a.createDateTime, lat: lat, lng: lng)) {
+        final app = isScreenshot ? appFromScreenshotName(a.title ?? '') : '';
+        if (await db.insertEvidence(
+            sourceKey: a.id, source: source, time: a.createDateTime, lat: lat, lng: lng, app: app)) {
           added++;
         }
       }

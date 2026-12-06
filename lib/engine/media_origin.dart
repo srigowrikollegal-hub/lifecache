@@ -14,3 +14,10 @@ bool isReceivedMedia(String relativePath) {
   final p = relativePath.toLowerCase();
   return _receivedFolders.any(p.contains);
 }
+
+/// The app a screenshot was taken in, from its file name, or '' if not there.
+/// Samsung: "Screenshot_20261204-170215_Settings.jpg" -> "Settings".
+String appFromScreenshotName(String fileName) {
+  final m = RegExp(r'^screenshot_\d{8}[-_]\d{6}(?:\d*)_(.+?)\.\w+$', caseSensitive: false).firstMatch(fileName);
+  return m == null ? '' : m.group(1)!.replaceAll('_', ' ').trim();
+}

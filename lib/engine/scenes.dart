@@ -19,7 +19,8 @@ const scenes = [
   Scene('meal', 'Meal',
       labels: {'food', 'dish', 'cuisine', 'tableware', 'cup', 'coffee', 'drink', 'fast food', 'dessert', 'cake',
         'bread', 'pizza', 'fruit', 'vegetable', 'plate', 'meal', 'juice', 'ice cream', 'cookie', 'bowl'},
-      words: {'menu', 'restaurant', 'cafe', 'swiggy', 'zomato', 'delivered', 'biryani', 'pizza', 'coffee'},
+      words: {'menu', 'restaurant', 'cafe', 'swiggy', 'zomato', 'zepto', 'blinkit', 'delivered', 'biryani', 'pizza',
+        'coffee'},
       planWords: {'lunch', 'dinner', 'breakfast', 'brunch', 'coffee', 'meal', 'food', 'cafe', 'restaurant',
         'snack', 'tea', 'treat'}),
   Scene('work', 'Work session',
@@ -39,10 +40,11 @@ const scenes = [
       labels: {'car', 'vehicle', 'airplane', 'aircraft', 'airport', 'train', 'bus', 'road', 'highway',
         'motorcycle', 'luggage'},
       words: {'boarding', 'pnr', 'flight', 'gate', 'departure', 'arrival', 'uber', 'ola', 'rapido', 'ticket',
-        'platform', 'metro'},
+        'platform', 'metro', 'maps', 'irctc', 'makemytrip', 'indigo'},
       planWords: {'flight', 'travel', 'trip', 'airport', 'train', 'bus', 'drive', 'cab', 'journey', 'commute'}),
   Scene('payment', 'Payment',
-      words: {'paid', 'upi', 'payment', 'transaction', 'invoice', 'receipt', 'total', 'gpay', 'phonepe', 'paytm'},
+      words: {'paid', 'upi', 'payment', 'transaction', 'invoice', 'receipt', 'total', 'gpay', 'phonepe', 'paytm',
+        'bhim'},
       planWords: {'pay', 'bill', 'rent', 'shopping'}),
   Scene('people', 'Time with people',
       labels: {'crowd', 'smile', 'team', 'selfie', 'party', 'wedding', 'fun'},
@@ -84,7 +86,7 @@ Scene? sceneOfPlan(String title) {
           reasons.add(l.toLowerCase());
         }
       }
-      for (final w in _words(e.text).where(s.words.contains)) {
+      for (final w in _words('${e.text} ${e.app}').where(s.words.contains)) {
         score++;
         reasons.add('"$w"');
       }

@@ -190,3 +190,7 @@ Models (downloaded once from HuggingFace, then used offline):
 - 6 Dec phone: Gemma had written 0 captions ever. Logcat showed the GPU (OpenCL) path looping on
   "SOCL: Valid mapped region entry not found". Now CPU backend first, GPU fallback, and a 2-minute limit per caption
   (stops captioning for that run). Calendar-only card text no longer squeezed by the stamp.
+- 6 Dec phone: a dark Settings screenshot got the OCR title "Enabl ifiew attributjnspection". Fixes: headline
+  lines need ML Kit line confidence >= 0.85; screenshots are named after their app from the Samsung file name
+  ("Screenshot_..._Settings.jpg" -> "Settings screenshot"), backfilled once for older rows; app names feed the
+  scene reader (Swiggy = meal, Uber = travel, GPay = payment). Photos re-read once (reading_version 4). 94 tests.

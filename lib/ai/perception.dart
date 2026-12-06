@@ -31,7 +31,7 @@ class PerceptionService {
     final result = await _ocr.processImage(InputImage.fromFilePath(file.path));
     final lines = [
       for (final b in result.blocks)
-        for (final l in b.lines) (text: l.text, height: l.boundingBox.height),
+        for (final l in b.lines) (text: l.text, height: l.boundingBox.height, confidence: l.confidence),
     ];
     return orderText(lines);
   }

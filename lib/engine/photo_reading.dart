@@ -4,15 +4,17 @@
 import 'evidence.dart';
 import 'life_event.dart';
 
-/// One line of text found in a picture, with its height in pixels (bigger = larger font).
-typedef TextLine = ({String text, double height});
+/// One line of text found in a picture: its height in pixels (bigger = larger font)
+/// and how sure the reader is (0-1, null if unknown).
+typedef TextLine = ({String text, double height, double? confidence});
 
 /// The headline of a screenshot or slide: the line in the largest font that has
 /// at least 2 real words. Status bars ("10:45 5G 87%") are small and have no
-/// words, so they are never picked. Returns '' if nothing qualifies.
+/// words, so they are never picked. Lines the reader is less than 85% sure of
+/// are skipped, so garbled text never becomes a name. Returns '' if nothing qualifies.
 String pickHeadline(List<TextLine> lines) {
   bool hasWords(String s) => RegExp(r'[A-Za-z]{2,}').allMatches(s).length >= 2;
-  final good = lines.where((l) => hasWords(l.text)).toList()..sort((a, b) => b.height.compareTo(a.height));
+  final good = lines.where((l) => hasWords(l.text) && (l.confidence ?? 1) >= 0.85).toList()..sort((a, b) => b.height.compareTo(a.height));
   return good.isEmpty ? '' : good.first.text.trim();
 }
 

@@ -6,16 +6,16 @@ import 'package:lifecache/engine/photo_reading.dart';
 void main() {
   test('headline is the biggest line with real words, never the status bar', () {
     final lines = [
-      (text: '10:45 5G 87%', height: 30.0),
-      (text: 'Boarding pass', height: 60.0),
-      (text: 'Gate closes 20 minutes before departure', height: 24.0),
+      (text: '10:45 5G 87%', height: 30.0, confidence: null),
+      (text: 'Boarding pass', height: 60.0, confidence: null),
+      (text: 'Gate closes 20 minutes before departure', height: 24.0, confidence: null),
     ];
     expect(pickHeadline(lines), 'Boarding pass');
     expect(orderText(lines), 'Boarding pass 10:45 5G 87% Gate closes 20 minutes before departure');
   });
 
   test('no line with two words gives no headline', () {
-    expect(pickHeadline([(text: '12:30', height: 50.0), (text: 'OK', height: 40.0)]), '');
+    expect(pickHeadline([(text: '12:30', height: 50.0, confidence: null), (text: 'OK', height: 40.0, confidence: null)]), '');
   });
 
   test('vague and unsure labels are dropped, best 3 kept', () {
@@ -46,5 +46,13 @@ void main() {
     expect(cleanWords('Rebuilding Your Past B0c?dest of the day'), ['Rebuilding', 'Your', 'Past']);
     expect(cleanWords('#@! x9z Boarding pass, Gate 12'), ['Boarding', 'pass', 'Gate', '12']);
     expect(cleanWords('12:30 4G'), isEmpty);
+  });
+
+  test('lines the reader is unsure of never become the headline', () {
+    final lines = [
+      (text: 'Enabl ifiew attributjnspection', height: 80.0, confidence: 0.41),
+      (text: 'Developer options', height: 50.0, confidence: 0.97),
+    ];
+    expect(pickHeadline(lines), 'Developer options');
   });
 }

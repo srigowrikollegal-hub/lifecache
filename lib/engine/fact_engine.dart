@@ -214,7 +214,7 @@ String? _burstNote(Map<int, int> dupes) {
   return 'Burst: ${parts.join('; ')} (near-identical shots of the same moment add no extra belief).';
 }
 
-/// Pick a short title: calendar name, then the scene, then AI caption, then text read in a photo, then labels.
+/// Pick a short title: calendar name, scene, AI caption, screenshot app, text read in a photo, then labels.
 String _titleFor(List<EvidenceItem> real, List<EvidenceItem> cal) {
   if (cal.isNotEmpty && cal.first.caption.isNotEmpty) return cal.first.caption;
   if (real.isEmpty) return 'Calendar entry';
@@ -223,6 +223,11 @@ String _titleFor(List<EvidenceItem> real, List<EvidenceItem> cal) {
   if (scene != null) return sceneTitle(scene.scene, real.first.time);
   for (final e in real) {
     if (e.caption.isNotEmpty) return e.caption;
+  }
+  // Screenshots: name them after the app they were taken in (exact, from the file name).
+  final apps = {for (final e in real) if (e.app.isNotEmpty) e.app}.toList();
+  if (apps.isNotEmpty && real.every((e) => e.source == EvidenceSource.screenshot)) {
+    return apps.length == 1 ? '${apps.first} screenshot${real.length > 1 ? 's' : ''}' : 'Screenshots: ${apps.take(2).join(', ')}';
   }
   // No caption yet: use the first words of text read from a screenshot or slide.
   for (final e in real) {

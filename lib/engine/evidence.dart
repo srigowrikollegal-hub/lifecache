@@ -48,6 +48,7 @@ class EvidenceItem {
   final bool isSample; // true only for dev SAMPLE data, never used in results
   final String sourceKey; // photo asset id or calendar key, used to show the photo
   final int? dhash; // 64-bit "how it looks" fingerprint (photos only), null until read
+  final String app; // app a screenshot was taken in, from its file name ('' if unknown)
 
   EvidenceItem({
     required this.id,
@@ -64,6 +65,7 @@ class EvidenceItem {
     this.isSample = false,
     this.sourceKey = '',
     this.dhash,
+    this.app = '',
   }) : reliability = reliability ?? defaultReliability[source]!;
 
   /// The ID users see and the AI must cite, e.g. "E12".
@@ -100,6 +102,7 @@ class EvidenceItem {
       isSample: isSample,
       sourceKey: sourceKey,
       dhash: dhash ?? this.dhash,
+      app: app,
     );
   }
 }

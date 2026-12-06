@@ -3,6 +3,7 @@ import 'package:lifecache/engine/burst.dart';
 import 'package:lifecache/engine/clustering.dart';
 import 'package:lifecache/engine/dhash.dart';
 import 'package:lifecache/engine/evidence.dart';
+import 'package:lifecache/engine/fact_engine.dart';
 import 'package:lifecache/engine/media_origin.dart';
 import 'package:lifecache/engine/metrics.dart';
 
@@ -17,6 +18,21 @@ void main() {
       expect(isReceivedMedia('Pictures/Telegram/'), isTrue);
       expect(isReceivedMedia('DCIM/Camera/'), isFalse);
       expect(isReceivedMedia('DCIM/Screenshots/'), isFalse);
+    });
+  });
+
+  group('screenshot app names', () {
+    test('read from Samsung file names', () {
+      expect(appFromScreenshotName('Screenshot_20261204-170215_Settings.jpg'), 'Settings');
+      expect(appFromScreenshotName('Screenshot_20261204_170215_Google Play Store.png'), 'Google Play Store');
+      expect(appFromScreenshotName('Screenshot_20261204-170215.png'), '');
+      expect(appFromScreenshotName('IMG_20261204_170215.jpg'), '');
+    });
+    test('screenshots are titled by app, and Swiggy means a meal', () {
+      final s1 = EvidenceItem(id: 1, source: EvidenceSource.screenshot, time: at(0), app: 'Settings');
+      expect(buildEvents([s1]).single.title, 'Settings screenshot');
+      final s2 = EvidenceItem(id: 2, source: EvidenceSource.screenshot, time: at(0), app: 'Swiggy', text: 'Order delivered');
+      expect(buildEvents([s2]).single.title, isIn(['Breakfast', 'Lunch', 'Snack break', 'Dinner']));
     });
   });
 

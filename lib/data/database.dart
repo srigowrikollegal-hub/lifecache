@@ -29,6 +29,9 @@ class AppDatabase {
     // dhash column was added later: add it to older databases once.
     final cols = await db.rawQuery('PRAGMA table_info(evidence)');
     if (!cols.any((c) => c['name'] == 'dhash')) await db.execute('ALTER TABLE evidence ADD COLUMN dhash INTEGER');
+    if (!cols.any((c) => c['name'] == 'app')) {
+      await db.execute("ALTER TABLE evidence ADD COLUMN app TEXT NOT NULL DEFAULT ''");
+    }
     // Source keys the user asked us to forget, so a later scan never re-adds them.
     // Only the photo/calendar key is kept, no content.
     await db.execute('CREATE TABLE IF NOT EXISTS forgotten(source_key TEXT PRIMARY KEY, created INTEGER NOT NULL)');
@@ -55,7 +58,8 @@ class AppDatabase {
         reliability REAL NOT NULL,
         perceived INTEGER NOT NULL DEFAULT 0, -- 0 nothing, 1 OCR + labels, 2 also AI caption
         is_sample INTEGER NOT NULL DEFAULT 0,
-        dhash INTEGER                      -- 64-bit look fingerprint, for near-duplicates
+        dhash INTEGER,                     -- 64-bit look fingerprint, for near-duplicates
+        app TEXT NOT NULL DEFAULT ''       -- app a screenshot was taken in
       )''');
     await db.execute('CREATE INDEX idx_evidence_time ON evidence(time)');
 
@@ -120,6 +124,7 @@ class AppDatabase {
     double? lng,
     String text = '',
     String caption = '',
+    String app = '',
   }) async {
     final id = await db.insert(
       'evidence',
@@ -132,6 +137,7 @@ class AppDatabase {
         'lng': lng,
         'text': text,
         'caption': caption,
+        'app': app,
         'reliability': defaultReliability[source],
         // Calendar entries and your own confirmations need no image processing.
         'perceived': source == EvidenceSource.calendar || source == EvidenceSource.userConfirmed ? 2 : 0,
@@ -192,6 +198,9 @@ class AppDatabase {
         'embedding': null,
         'dhash': ?dhash, // only written when we have one
       }, where: 'id = ?', whereArgs: [id]);
+
+  /// Set the app name of a screenshot (backfill for older scans).
+  Future<void> setApp(int id, String app) => db.update('evidence', {'app': app}, where: 'id = ?', whereArgs: [id]);
 
   /// Remove one evidence row (used for received pictures; events are rebuilt after).
   Future<void> deleteEvidence(int id) => db.delete('evidence', where: 'id = ?', whereArgs: [id]);
@@ -266,6 +275,7 @@ class AppDatabase {
       isSample: (r['is_sample'] as int) == 1,
       sourceKey: r['source_key'] as String,
       dhash: r['dhash'] as int?,
+      app: r['app'] as String? ?? '',
     );
   }
 
