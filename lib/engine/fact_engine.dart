@@ -7,6 +7,7 @@ import 'feedback.dart';
 import 'gaps.dart';
 import 'life_event.dart';
 import 'plan_match.dart';
+import 'scenes.dart';
 
 /// All engine thresholds in one place.
 class EngineSettings {
@@ -34,7 +35,8 @@ class EngineSettings {
 List<LifeEvent> buildEvents(List<EvidenceItem> evidence, [EngineSettings s = const EngineSettings()]) {
   // "This one is right" items are attached to the event they confirm (step 2b).
   final confirms = evidence.where((e) => e.source == EvidenceSource.userConfirmed).toList();
-  evidence = evidence.where((e) => e.source != EvidenceSource.userConfirmed).toList();
+  // Screenshots of LifeCache itself show the app, not your day: never evidence.
+  evidence = evidence.where((e) => e.source != EvidenceSource.userConfirmed && !isSelfScreenshot(e)).toList();
 
   // 1. Group photos/screenshots into clusters (ST-DBSCAN).
   final groups = clusterEvidence(evidence, s.cluster).map((c) => List<EvidenceItem>.of(c)).toList();
@@ -54,7 +56,7 @@ List<LifeEvent> buildEvents(List<EvidenceItem> evidence, [EngineSettings s = con
     for (final g in groups) {
       if (g.isEmpty || overlapOf(cal.time, cal.end, g.first.time, g.last.time) == Duration.zero) continue;
       overlapping.add(g);
-      final hits = g.where((e) => planWordsIn(cal, e).isNotEmpty).toList();
+      final hits = g.where((e) => _supportsPlan(cal, e)).toList();
       unmatched += g.length - hits.length;
       if (hits.length > matched.length) {
         matched = hits;
@@ -73,7 +75,8 @@ List<LifeEvent> buildEvents(List<EvidenceItem> evidence, [EngineSettings s = con
       }
     } else {
       for (final e in matched) {
-        words.addAll(planWordsIn(cal, e));
+        final w = planWordsIn(cal, e);
+        words.addAll(w.isNotEmpty ? w : ['a ${sceneOfPlan(cal.caption)!.name.toLowerCase()} scene']);
         from.remove(e);
       }
       planGroups.add([...matched, cal]);
@@ -129,6 +132,14 @@ List<LifeEvent> buildEvents(List<EvidenceItem> evidence, [EngineSettings s = con
     return (a.isTravel ? 1 : 0) - (b.isTravel ? 1 : 0);
   });
   return events;
+}
+
+/// Does photo [e] support plan [cal]? Yes if it mentions a word of the plan's
+/// title, or shows the same kind of scene (a food photo during "Lunch").
+bool _supportsPlan(EvidenceItem cal, EvidenceItem e) {
+  if (planWordsIn(cal, e).isNotEmpty) return true;
+  final planScene = sceneOfPlan(cal.caption);
+  return planScene != null && sceneOf([e])?.scene.id == planScene.id;
 }
 
 LifeEvent _makeEvent(List<EvidenceItem> items, EngineSettings s, List<String> linkNotes) {
@@ -203,10 +214,13 @@ String? _burstNote(Map<int, int> dupes) {
   return 'Burst: ${parts.join('; ')} (near-identical shots of the same moment add no extra belief).';
 }
 
-/// Pick a short title: calendar name, then AI caption, then text read in a photo, then labels.
+/// Pick a short title: calendar name, then the scene, then AI caption, then text read in a photo, then labels.
 String _titleFor(List<EvidenceItem> real, List<EvidenceItem> cal) {
   if (cal.isNotEmpty && cal.first.caption.isNotEmpty) return cal.first.caption;
   if (real.isEmpty) return 'Calendar entry';
+  // What the photos show: "Lunch", "Evening workout"... (fast keyword rules).
+  final scene = sceneOf(real);
+  if (scene != null) return sceneTitle(scene.scene, real.first.time);
   for (final e in real) {
     if (e.caption.isNotEmpty) return e.caption;
   }

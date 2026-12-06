@@ -40,3 +40,16 @@ class StatusChip extends StatelessWidget {
     );
   }
 }
+
+/// One icon per scene ("meal", "work"...), used on cards and the day strip.
+IconData sceneIcon(String? sceneId) => switch (sceneId) {
+      'meal' => Icons.restaurant,
+      'work' => Icons.laptop_mac,
+      'exercise' => Icons.fitness_center,
+      'travel' => Icons.flight_takeoff,
+      'payment' => Icons.payments_outlined,
+      'people' => Icons.groups_outlined,
+      'outdoors' => Icons.park_outlined,
+      'plan' => Icons.event_note,
+      _ => Icons.photo_outlined,
+    };

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../engine/evidence.dart';
 import '../engine/life_event.dart';
+import '../engine/scenes.dart';
 import 'event_sheet.dart';
 import 'format.dart';
 
@@ -25,6 +26,9 @@ class EventCard extends StatelessWidget {
     final color = statusColor(event.status);
     final theme = Theme.of(context);
     final contradicted = event.status == ClaimStatus.contradicted;
+    final photos = _photosOf(event);
+    final scene = photos.isEmpty ? null : sceneOf(photos);
+    final caption = photos.where((p) => p.caption.isNotEmpty).map((p) => 'AI: ${p.caption}').firstOrNull;
 
     final body = Padding(
       padding: const EdgeInsets.all(10),
@@ -40,21 +44,37 @@ class EventCard extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 8),
-          Text(event.title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.titleMedium?.copyWith(fontFamily: serifFont, fontWeight: FontWeight.w700)),
+          Row(children: [
+            Icon(event.isTravel ? Icons.route : _iconFor(event, scene?.scene.id), size: 18, color: theme.colorScheme.primary),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(event.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(fontFamily: serifFont, fontWeight: FontWeight.w700)),
+            ),
+          ]),
           const SizedBox(height: 2),
           Text(
             contradicted
                 ? event.why.contradictions.first
                 : event.isTravel
                     ? 'Inferred from a gap. No direct evidence.'
-                    : _whatsInside(event.items),
+                    : [
+                        _whatsInside(event.items),
+                        // Why it got this name: what the photos showed.
+                        if (scene != null) 'seen: ${scene.reasons.take(3).join(', ')}',
+                      ].join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.bodySmall?.copyWith(color: contradicted ? color : theme.colorScheme.onSurfaceVariant),
           ),
+          // The AI's one-line description, when Gemma has written one.
+          if (caption != null)
+            Text(caption,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(fontStyle: FontStyle.italic)),
           const Spacer(),
           // The evidence IDs the AI must cite, like case file numbers.
           Text(
@@ -233,6 +253,19 @@ class _Collage extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Photos and screenshots of an event (not plans or your confirmations).
+List<EvidenceItem> _photosOf(LifeEvent e) => e.items
+    .where((i) => i.source != EvidenceSource.calendar && i.source != EvidenceSource.userConfirmed)
+    .toList();
+
+/// Scene icon from the photos, or from the plan title for calendar-only events.
+IconData _iconFor(LifeEvent e, String? sceneId) {
+  if (sceneId != null) return sceneIcon(sceneId);
+  final plan = e.items.where((i) => i.source == EvidenceSource.calendar).firstOrNull;
+  if (plan != null) return sceneIcon(sceneOfPlan(plan.caption)?.id ?? 'plan');
+  return sceneIcon(null);
 }
 
 /// "3 photos · 1 screenshot · 1 calendar entry": what this event is built from.

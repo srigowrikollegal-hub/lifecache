@@ -40,6 +40,11 @@ to know which parts are backed by evidence and which are guesses.
 - **Adaptive event boundaries (PhotoTOC)**: on top of ST-DBSCAN, an event is also split where the pause is much
   longer than the local rhythm of photos (log-gap test from Platt et al., Microsoft Research 2002), unless GPS shows
   you stayed in the same place.
+- **Scene reader**: fixed keyword rules turn object labels and screenshot text into scenes (meal, work, workout,
+  travel, payment, people, outdoors), so events are named instantly ("Lunch", "Evening workout") and each card says
+  what was seen. A food photo during a "Lunch" plan proves the plan even without shared words.
+- **Self-screenshots ignored**: screenshots of LifeCache itself never count as evidence.
+- **Day strip**: the whole day on one 24-hour line, coloured by status; tap a block to jump to the event.
 - **Smarter photo names**: screenshot/slide names use the headline (largest-font line), vague ML Kit labels are
   dropped, and the vision model describes one representative photo per event.
 - **Memory practice quiz** built only from PROVEN events, with score history.

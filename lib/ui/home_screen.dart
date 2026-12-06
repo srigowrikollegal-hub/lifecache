@@ -59,6 +59,13 @@ class _HomeScreenState extends State<HomeScreen> {
     _skyHour.value = a + (b - a) * f;
   }
 
+  /// Scroll the timeline so event [i] is at the top (cards have a fixed height).
+  void _jumpTo(int i) {
+    if (!_scroll.hasClients) return;
+    final target = (i * cardExtent).clamp(0.0, _scroll.position.maxScrollExtent);
+    _scroll.animateTo(target, duration: const Duration(milliseconds: 400), curve: Curves.easeOut);
+  }
+
   Future<void> _scan() async {
     final messenger = ScaffoldMessenger.of(context);
     try {
@@ -130,6 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
           body: Column(
             children: [
               _DayHeader(events: events),
+              if (events.isNotEmpty) _DayStrip(events: events, onTap: _jumpTo),
               if (appState.photoLimited)
                 MaterialBanner(
                   content: const Text('LifeCache can only see the photos you picked, so new photos are missed. '
@@ -246,6 +254,68 @@ class _DayHeader extends StatelessWidget {
           IconButton(tooltip: 'Next day', onPressed: () => appState.stepDay(1), icon: const Icon(Icons.chevron_right)),
         ],
       ),
+    );
+  }
+}
+
+/// The whole day on one 24-hour line: a coloured block per event (green proven,
+/// amber guessed, red contradicted, grey travel). Tap a block to jump to its card.
+class _DayStrip extends StatelessWidget {
+  const _DayStrip({required this.events, required this.onTap});
+  final List<LifeEvent> events;
+  final void Function(int index) onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final day = appState.selectedDay;
+    final small = Theme.of(context).textTheme.labelSmall?.copyWith(fontFamily: monoFont);
+    // Position in the day from 0 (midnight) to 1 (next midnight).
+    double at(DateTime t) => (t.difference(day).inMinutes / (24 * 60)).clamp(0.0, 1.0);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      child: LayoutBuilder(builder: (context, box) {
+        final w = box.maxWidth;
+        return Column(children: [
+          SizedBox(
+            height: 26,
+            child: Stack(children: [
+              // The day line.
+              Positioned(
+                left: 0,
+                right: 0,
+                top: 12,
+                child: Container(height: 2, color: Theme.of(context).colorScheme.outlineVariant),
+              ),
+              for (var i = 0; i < events.length; i++)
+                Positioned(
+                  left: at(events[i].start) * w,
+                  top: 4,
+                  child: GestureDetector(
+                    onTap: () => onTap(i),
+                    child: Tooltip(
+                      message: '${fmtTime(events[i].start)} ${events[i].title}',
+                      child: Container(
+                        // At least 8 px wide so short events are still tappable.
+                        width: ((at(events[i].end) - at(events[i].start)) * w).clamp(8.0, w),
+                        height: 18,
+                        decoration: BoxDecoration(
+                          color: events[i].isTravel
+                              ? Colors.grey.withValues(alpha: 0.5)
+                              : statusColor(events[i].status).withValues(alpha: 0.85),
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ]),
+          ),
+          // Hour marks.
+          Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            for (final h in ['00', '06', '12', '18', '24']) Text(h, style: small),
+          ]),
+        ]);
+      }),
     );
   }
 }

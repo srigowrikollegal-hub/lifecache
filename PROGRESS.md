@@ -180,3 +180,10 @@ Models (downloaded once from HuggingFace, then used offline):
   app opened on a future day (calendar plans) -> now today or the latest past day; stamp covered card text;
   OCR noise in titles ("B0c?dest") -> titles stop at the first garbled word. Gemma captions: model loaded, first
   caption still running after several minutes (slow on this phone).
+- 6 Dec: scene reader (lib/engine/scenes.dart): fixed keyword rules turn ML Kit labels and text into scenes
+  (meal, work, exercise, travel, payment, people, outdoors); a label = 2 points, a text word = 1, need >= 2. Events
+  are named by scene + time of day ("Lunch", "Evening workout") right after photo reading, no Gemma wait. Plans now
+  also match by scene (food photo during "Lunch"); work words are checked last ("Zumba class" = workout).
+  Screenshots of LifeCache itself are never evidence (seen on the phone: one "proved" a flight plan).
+  Dashboard: 24 h day strip (tap to jump), scene icon + "seen: ..." reasons + AI caption line on cards.
+  DEMO.md: at-home demo day plan. 91 tests pass. Not yet installed on the phone (USB dropped).

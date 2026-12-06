@@ -136,10 +136,10 @@ void main() {
       final shot = EvidenceItem(id: 1, source: EvidenceSource.screenshot, time: at(9, 0), text: 'Boarding pass 6E 512 BLR to DEL');
       expect(buildEvents([shot]).single.title, '"Boarding pass 6E 512 BLR to"');
       final pics = [
-        EvidenceItem(id: 2, source: EvidenceSource.photo, time: at(12, 0), labels: ['Food', 'Table']),
-        EvidenceItem(id: 3, source: EvidenceSource.photo, time: at(12, 5), labels: ['Food']),
+        EvidenceItem(id: 2, source: EvidenceSource.photo, time: at(12, 0), labels: ['Dog', 'Bench']),
+        EvidenceItem(id: 3, source: EvidenceSource.photo, time: at(12, 5), labels: ['Dog']),
       ];
-      expect(buildEvents(pics).single.title, 'Photos of food, table');
+      expect(buildEvents(pics).single.title, 'Photos of dog, bench');
     });
     EvidenceItem plan(int id, DateTime from, DateTime to, String title) =>
         EvidenceItem(id: id, source: EvidenceSource.calendar, time: from, endTime: to, caption: title);
