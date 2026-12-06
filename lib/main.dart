@@ -33,7 +33,16 @@ class _LifeCacheAppState extends State<LifeCacheApp> {
     return MaterialApp(
       title: 'LifeCache',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorSchemeSeed: const Color(0xFF3B5BA9), useMaterial3: true),
+      // Evidence-journal look: warm paper background, deep ink colour, serif headings.
+      theme: ThemeData(
+        colorSchemeSeed: const Color(0xFF2E3A59),
+        useMaterial3: true,
+        scaffoldBackgroundColor: const Color(0xFFF4EFE6),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFF4EFE6),
+          titleTextStyle: TextStyle(fontFamily: 'serif', fontSize: 22, fontWeight: FontWeight.w700, color: Color(0xFF1F2638)),
+        ),
+      ),
       // The lock screen sits on top of every page, so nothing shows behind it.
       builder: (context, child) => ListenableBuilder(
         listenable: appState,

@@ -163,3 +163,10 @@ Models (downloaded once from HuggingFace, then used offline):
   previews of its photos and what it is built from; photo-only events are named from text read in them, then
   labels; a 4-page welcome guide shows once and from the "?" button. Verified on phone: 34 photos read in the first minute.
 
+- 6 Dec, feedback "UI plain, photos mislabelled": (1) screenshot names used the first OCR words, which were the
+  status bar; now the headline (largest-font line with 2+ words) comes first. (2) ML Kit labels: confidence >= 0.7,
+  vague ones (Font, Pattern, Rectangle...) dropped, max 3. (3) Gemma now describes one photo per event (middle
+  photo, newest events first) instead of the 40 newest photos. Old photos are re-read once (reading_version 2).
+  Rules in lib/engine/photo_reading.dart with tests. UI: "evidence journal" look: time rail with status dots,
+  photo collage per card, tilted stamp "PROVEN 82%", serif titles, monospace times/IDs, warm paper theme.
+  Not yet checked on the phone.

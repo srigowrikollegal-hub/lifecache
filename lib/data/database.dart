@@ -184,6 +184,10 @@ class AppDatabase {
           {'text': text, 'labels': jsonEncode(labels), 'caption': caption, 'perceived': level, 'embedding': null},
           where: 'id = ?', whereArgs: [id]);
 
+  /// Read all photos again with the improved reader (keeps AI captions).
+  Future<void> resetPhotoReading() => db.update('evidence', {'perceived': 0, 'text': '', 'labels': '[]', 'embedding': null},
+      where: "source NOT IN ('calendar', 'userConfirmed') AND caption = ''");
+
   Future<void> saveEmbedding(int id, List<double> vector) => db.update(
       'evidence', {'embedding': Float32List.fromList(vector).buffer.asUint8List()},
       where: 'id = ?', whereArgs: [id]);

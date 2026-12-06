@@ -6,9 +6,14 @@ import 'event_sheet.dart';
 import 'format.dart';
 
 /// Fixed card height, so the sunset sky can tell which card is on screen.
-const double cardExtent = 172;
+const double cardExtent = 236;
 
-/// One event on the timeline.
+/// Typewriter font for times and evidence IDs, serif for titles (both built into Android).
+const monoFont = 'monospace';
+const serifFont = 'serif';
+
+/// One event on the timeline, styled like a page in an evidence journal:
+/// a time rail on the left, the photos as a collage, and a rubber stamp with the label.
 /// PROVEN = solid border, GUESSED = dashed border, CONTRADICTED = red border + reason.
 class EventCard extends StatelessWidget {
   const EventCard({super.key, required this.event, required this.onTap});
@@ -19,60 +24,213 @@ class EventCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = statusColor(event.status);
     final theme = Theme.of(context);
-    final belief = event.why.belief;
+    final contradicted = event.status == ClaimStatus.contradicted;
 
-    final content = Padding(
-      padding: const EdgeInsets.all(14),
+    final body = Padding(
+      padding: const EdgeInsets.all(10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Icon(event.isTravel ? Icons.directions_walk : Icons.event_note, size: 18, color: color),
-            const SizedBox(width: 6),
-            Text('${fmtTime(event.start)} - ${fmtTime(event.end)}', style: theme.textTheme.labelMedium),
-            const Spacer(),
-            StatusChip(event.status),
-          ]),
-          const SizedBox(height: 6),
+          // Photos with the stamp on top.
+          SizedBox(
+            height: 96,
+            child: Stack(children: [
+              Positioned.fill(child: _Collage(event: event)),
+              Positioned(top: 6, right: 6, child: _Stamp(event: event)),
+            ]),
+          ),
+          const SizedBox(height: 8),
           Text(event.title,
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 6),
-          _PhotoStrip(event: event),
-          const SizedBox(height: 6),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(fontFamily: serifFont, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 2),
           Text(
-            event.status == ClaimStatus.contradicted
+            contradicted
                 ? event.why.contradictions.first
                 : event.isTravel
                     ? 'Inferred from a gap. No direct evidence.'
-                    : '${_whatsInside(event.items)} · belief ${pct(belief)}',
+                    : _whatsInside(event.items),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-                color: event.status == ClaimStatus.contradicted ? color : theme.colorScheme.onSurfaceVariant),
+            style: theme.textTheme.bodySmall?.copyWith(color: contradicted ? color : theme.colorScheme.onSurfaceVariant),
+          ),
+          const Spacer(),
+          // The evidence IDs the AI must cite, like case file numbers.
+          Text(
+            event.items.map((e) => e.label).take(6).join('  ') + (event.items.length > 6 ? '  ...' : ''),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(fontFamily: monoFont, color: theme.colorScheme.outline),
           ),
         ],
       ),
     );
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      child: Semantics(
-        label: '${statusLabel(event.status)} event ${event.title}',
-        button: true,
-        child: Material(
-          color: theme.colorScheme.surface.withValues(alpha: 0.92),
-          borderRadius: BorderRadius.circular(14),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: onTap,
-            child: CustomPaint(
-              painter: _BorderPainter(color: color, dashed: event.status == ClaimStatus.guessed,
-                  width: event.status == ClaimStatus.contradicted ? 2.5 : 1.5),
-              child: content,
+      padding: const EdgeInsets.only(right: 16),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _Rail(event: event),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Semantics(
+              label: '${statusLabel(event.status)} event ${event.title}',
+              button: true,
+              child: Material(
+                color: const Color(0xFFFFFCF5).withValues(alpha: 0.95), // warm paper
+                borderRadius: BorderRadius.circular(14),
+                elevation: 1,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: onTap,
+                  child: CustomPaint(
+                    painter: _BorderPainter(
+                        color: color, dashed: event.status == ClaimStatus.guessed, width: contradicted ? 2.5 : 1.5),
+                    child: body,
+                  ),
+                ),
+              ),
             ),
           ),
         ),
+      ]),
+    );
+  }
+}
+
+/// Left rail: start time, a dot in the status colour, and the line joining events.
+/// Filled dot = proven, hollow = guessed, cross = contradicted.
+class _Rail extends StatelessWidget {
+  const _Rail({required this.event});
+  final LifeEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = statusColor(event.status);
+    final line = Theme.of(context).colorScheme.outlineVariant;
+    final t = Theme.of(context).textTheme.labelMedium?.copyWith(fontFamily: monoFont, fontWeight: FontWeight.w700);
+    return SizedBox(
+      width: 64,
+      child: Stack(alignment: Alignment.topCenter, children: [
+        Positioned(top: 0, bottom: 0, child: Container(width: 2, color: line)),
+        Positioned(
+          top: 18,
+          child: Column(children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                decoration: BoxDecoration(color: const Color(0xFFFFFCF5), borderRadius: BorderRadius.circular(4)),
+                child: Text(fmtTime(event.start), style: t),
+              ),
+              const SizedBox(height: 6),
+              Container(
+                width: 16,
+                height: 16,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: event.status == ClaimStatus.proven ? color : const Color(0xFFFFFCF5),
+                  border: Border.all(color: color, width: 2.5),
+                ),
+                child: event.status == ClaimStatus.contradicted ? Icon(Icons.close, size: 10, color: color) : null,
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// A slightly tilted rubber stamp: "PROVEN 82%".
+class _Stamp extends StatelessWidget {
+  const _Stamp({required this.event});
+  final LifeEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = statusColor(event.status);
+    return Transform.rotate(
+      angle: -0.12,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFFCF5).withValues(alpha: 0.9),
+          border: Border.all(color: color, width: 2),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text(
+          '${statusLabel(event.status)} ${pct(event.why.belief)}',
+          style: TextStyle(
+              fontFamily: monoFont, color: color, fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1.5),
+        ),
       ),
+    );
+  }
+}
+
+/// The event's photos as a collage: one big photo plus up to two small ones.
+/// Events with no photos show a plan ticket (calendar) or a dotted route (travel).
+class _Collage extends StatelessWidget {
+  const _Collage({required this.event});
+  final LifeEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final photos = event.items
+        .where((e) => e.source != EvidenceSource.calendar && e.source != EvidenceSource.userConfirmed)
+        .toList();
+    final scheme = Theme.of(context).colorScheme;
+    if (photos.isEmpty) {
+      final travel = event.isTravel;
+      return Container(
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        child: Row(children: [
+          Icon(travel ? Icons.route : Icons.event_note, size: 32, color: scheme.outline),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              travel ? 'No photos: the app guessed you were travelling.' : 'Only a calendar plan. No photo shows it happened.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ),
+          const SizedBox(width: 90), // room for the stamp
+        ]),
+      );
+    }
+    Widget thumb(EvidenceItem p) => PhotoThumb(key: ValueKey(p.id), item: p);
+    final extra = photos.length - 3;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(10),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Expanded(flex: 2, child: thumb(photos[photos.length ~/ 2])),
+        if (photos.length > 1) ...[
+          const SizedBox(width: 3),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: thumb(photos.first)),
+              if (photos.length > 2) ...[
+                const SizedBox(height: 3),
+                Expanded(
+                  child: Stack(fit: StackFit.expand, children: [
+                    thumb(photos.last),
+                    if (extra > 0)
+                      ColoredBox(
+                        color: Colors.black45,
+                        child: Center(
+                          child: Text('+$extra',
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontFamily: monoFont)),
+                        ),
+                      ),
+                  ]),
+                ),
+              ],
+            ]),
+          ),
+        ],
+      ]),
     );
   }
 }
@@ -91,48 +249,6 @@ String _whatsInside(List<EvidenceItem> items) {
     if (cal > 0) part(cal, 'calendar entry').replaceAll('entrys', 'entries'),
     if (you > 0) 'confirmed by you',
   ].join(' · ');
-}
-
-/// Small previews of the photos behind an event, so you can see what it is.
-class _PhotoStrip extends StatelessWidget {
-  const _PhotoStrip({required this.event});
-  final LifeEvent event;
-
-  @override
-  Widget build(BuildContext context) {
-    final photos = event.items
-        .where((e) => e.source != EvidenceSource.calendar && e.source != EvidenceSource.userConfirmed)
-        .toList();
-    final style = Theme.of(context).textTheme.bodySmall;
-    if (photos.isEmpty) {
-      return SizedBox(
-        height: 44,
-        child: Row(children: [
-          Icon(event.isTravel ? Icons.route : Icons.calendar_month, size: 18, color: style?.color),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(event.isTravel ? 'No photos: the app guessed you were travelling.' : 'From your calendar only, no photos.',
-                style: style),
-          ),
-        ]),
-      );
-    }
-    final shown = photos.take(5).toList();
-    return SizedBox(
-      height: 44,
-      child: Row(children: [
-        for (final p in shown)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(6),
-              child: SizedBox(width: 44, height: 44, child: PhotoThumb(key: ValueKey(p.id), item: p)),
-            ),
-          ),
-        if (photos.length > shown.length) Text('+${photos.length - shown.length}', style: style),
-      ]),
-    );
-  }
 }
 
 /// Draws a rounded border, solid or dashed.

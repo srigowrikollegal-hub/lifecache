@@ -6,6 +6,7 @@ import 'ai/ask_service.dart';
 import 'ai/perception.dart';
 import 'data/database.dart';
 import 'engine/life_event.dart';
+import 'engine/photo_reading.dart';
 import 'engine/translation_check.dart';
 import 'ingest/ingest_service.dart';
 import 'notify/notification_service.dart';
@@ -55,6 +56,11 @@ class AppState extends ChangeNotifier {
     setupDone = (await db.getSetting('setup_done')) == '1';
     reduceMotion = (await db.getSetting('reduce_motion')) == '1';
     seenGuide = (await db.getSetting('seen_guide')) == '1';
+    // The photo reader improved (headlines, cleaner labels): read old photos again once.
+    if ((await db.getSetting('reading_version')) != '2') {
+      await db.resetPhotoReading();
+      await db.setSetting('reading_version', '2');
+    }
     lockEnabled = (await db.getSetting('lock')) == '1';
     final lang = await db.getSetting('answer_language');
     answerLanguage = AnswerLanguage.values.where((l) => l.name == lang).firstOrNull ?? AnswerLanguage.english;
@@ -170,6 +176,7 @@ class AppState extends ChangeNotifier {
         shouldStop: () => _stopRequested,
         onProgress: setStatus,
         onCount: (done, total) => progress = total == 0 ? null : done / total,
+        captionTargets: () async => pickCaptionTargets(events), // one photo per event
         // Show results early: newest photos are read first.
         onBatch: () async {
           events = await ingest.rebuildEvents();

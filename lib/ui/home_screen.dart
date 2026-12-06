@@ -86,6 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
         return Scaffold(
           appBar: AppBar(
             title: const Text('LifeCache'),
+            centerTitle: false,
             actions: [
               IconButton(
                 tooltip: 'How LifeCache works',
@@ -201,33 +202,66 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-/// Day picker plus how much of the day is proven.
+/// Day picker plus how much of the day is proven: the "cover" of the day's page.
 class _DayHeader extends StatelessWidget {
   const _DayHeader({required this.events});
   final List<LifeEvent> events;
 
+  static const _weekdayNames = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  static const _monthNames = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+
   @override
   Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
     final real = events.where((e) => !e.isTravel).toList();
-    final proven = real.where((e) => e.status == ClaimStatus.proven).length;
+    int count(ClaimStatus s) => real.where((e) => e.status == s).length;
+    final d = appState.selectedDay;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(8, 4, 8, 8),
+      padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
       child: Row(
         children: [
           IconButton(
               tooltip: 'Previous day', onPressed: () => appState.stepDay(-1), icon: const Icon(Icons.chevron_left)),
           // Pour fill: the glass level is the share of PROVEN events today.
-          PourGlass(level: appState.provenShare, animate: !appState.reduceMotion, size: const Size(40, 52)),
-          const SizedBox(width: 8),
+          PourGlass(level: appState.provenShare, animate: !appState.reduceMotion, size: const Size(44, 58)),
+          const SizedBox(width: 12),
           Expanded(
-            child: Column(children: [
-              Text(fmtDay(appState.selectedDay), style: Theme.of(context).textTheme.titleLarge),
-              Text(real.isEmpty ? 'No events' : '$proven of ${real.length} events proven (${pct(appState.provenShare)})'),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_weekdayNames[d.weekday - 1],
+                  style: t.headlineSmall?.copyWith(fontFamily: serifFont, fontWeight: FontWeight.w700)),
+              Text('${two(d.day)} ${_monthNames[d.month - 1]} ${d.year}  ·  ${pct(appState.provenShare)} proven',
+                  style: t.labelMedium?.copyWith(fontFamily: monoFont, letterSpacing: 1)),
+              const SizedBox(height: 4),
+              if (real.isEmpty)
+                Text('No events', style: t.bodySmall)
+              else
+                Wrap(spacing: 6, children: [
+                  for (final s in ClaimStatus.values)
+                    if (count(s) > 0) _CountPill(status: s, count: count(s)),
+                ]),
             ]),
           ),
           IconButton(tooltip: 'Next day', onPressed: () => appState.stepDay(1), icon: const Icon(Icons.chevron_right)),
         ],
       ),
+    );
+  }
+}
+
+/// "3 proven" in the status colour.
+class _CountPill extends StatelessWidget {
+  const _CountPill({required this.status, required this.count});
+  final ClaimStatus status;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = statusColor(status);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(border: Border.all(color: c), borderRadius: BorderRadius.circular(20)),
+      child: Text('$count ${statusLabel(status).toLowerCase()}',
+          style: TextStyle(color: c, fontSize: 11, fontWeight: FontWeight.w700)),
     );
   }
 }

@@ -1,0 +1,44 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lifecache/engine/evidence.dart';
+import 'package:lifecache/engine/fact_engine.dart';
+import 'package:lifecache/engine/photo_reading.dart';
+
+void main() {
+  test('headline is the biggest line with real words, never the status bar', () {
+    final lines = [
+      (text: '10:45 5G 87%', height: 30.0),
+      (text: 'Boarding pass', height: 60.0),
+      (text: 'Gate closes 20 minutes before departure', height: 24.0),
+    ];
+    expect(pickHeadline(lines), 'Boarding pass');
+    expect(orderText(lines), 'Boarding pass 10:45 5G 87% Gate closes 20 minutes before departure');
+  });
+
+  test('no line with two words gives no headline', () {
+    expect(pickHeadline([(text: '12:30', height: 50.0), (text: 'OK', height: 40.0)]), '');
+  });
+
+  test('vague and unsure labels are dropped, best 3 kept', () {
+    final raw = [
+      (label: 'Font', confidence: 0.95),
+      (label: 'Food', confidence: 0.9),
+      (label: 'Table', confidence: 0.8),
+      (label: 'Cup', confidence: 0.75),
+      (label: 'Plant', confidence: 0.72),
+      (label: 'Dog', confidence: 0.5),
+    ];
+    expect(cleanLabels(raw), ['Food', 'Table', 'Cup']);
+  });
+
+  test('vision AI describes one photo per event, newest event first', () {
+    final t = DateTime(2026, 12, 5);
+    final events = buildEvents([
+      for (var i = 0; i < 5; i++) EvidenceItem(id: i + 1, source: EvidenceSource.photo, time: t.add(Duration(minutes: i))),
+      for (var i = 0; i < 3; i++)
+        EvidenceItem(id: i + 10, source: EvidenceSource.photo, time: t.add(Duration(hours: 5, minutes: i))),
+      EvidenceItem(id: 20, source: EvidenceSource.photo, time: t.add(const Duration(hours: 9)), caption: 'Already described'),
+    ]);
+    expect(pickCaptionTargets(events), [11, 3]); // middle photo of each, newest first, skips described
+    expect(pickCaptionTargets(events, max: 1), [11]);
+  });
+}

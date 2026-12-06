@@ -8,6 +8,7 @@ import 'package:photo_manager/photo_manager.dart';
 
 import '../data/database.dart';
 import '../engine/evidence.dart';
+import '../engine/photo_reading.dart';
 import 'ai_service.dart';
 
 /// Perception: turns each photo into text the engine and the LLM can use.
@@ -23,18 +24,20 @@ class PerceptionService {
   final _ocr = TextRecognizer(script: TextRecognitionScript.latin);
   final _labeler = ImageLabeler(options: ImageLabelerOptions(confidenceThreshold: 0.6));
 
-  /// Exact text in the image (ML Kit). Long text is cut to 2000 characters.
+  /// Exact text in the image (ML Kit), with the headline (largest font) first.
   Future<String> readText(File file) async {
     final result = await _ocr.processImage(InputImage.fromFilePath(file.path));
-    final text = result.text.replaceAll(RegExp(r'\s+'), ' ').trim();
-    return text.length > 2000 ? text.substring(0, 2000) : text;
+    final lines = [
+      for (final b in result.blocks)
+        for (final l in b.lines) (text: l.text, height: l.boundingBox.height),
+    ];
+    return orderText(lines);
   }
 
-  /// Up to 5 object labels (ML Kit), most confident first.
+  /// Up to 3 confident, specific object labels (ML Kit). Vague ones like "Font" are dropped.
   Future<List<String>> readLabels(File file) async {
     final labels = await _labeler.processImage(InputImage.fromFilePath(file.path));
-    labels.sort((a, b) => b.confidence.compareTo(a.confidence));
-    return labels.take(5).map((l) => l.label).toList();
+    return cleanLabels([for (final l in labels) (label: l.label, confidence: l.confidence)]);
   }
 
   /// A 1280 px copy of the photo saved to a temp file. ML Kit reads this much
@@ -53,14 +56,15 @@ class PerceptionService {
   /// Process items that still need perception, newest first, in two passes:
   ///  1. text + labels for every photo (fast, no Gemma), saved one by one, so
   ///     closing the app loses nothing and plans can be matched early;
-  ///  2. Gemma captions for at most [maxCaptions] photos (several seconds each).
+  ///  2. Gemma captions for the photos [captionTargets] picks: one per event (several seconds each).
   /// Stops early when [shouldStop] returns true. Returns how many were saved.
   Future<int> run({
     required bool Function() shouldStop,
     required void Function(String) onProgress,
     Future<void> Function()? onBatch, // called now and then to refresh the timeline
     void Function(int done, int total)? onCount, // for the progress bar
-    int maxCaptions = 40,
+    Future<List<int>> Function()? captionTargets, // which photos the vision AI describes
+
   }) async {
     var done = 0;
     Object? failure; // one bad photo must not stop the rest
@@ -91,20 +95,20 @@ class PerceptionService {
     if (done > 0) await onBatch?.call();
 
     if (ai.canCaption) {
-      final uncaptioned = await db.pendingPerception(2, limit: maxCaptions);
-      for (var i = 0; i < uncaptioned.length; i++) {
+      final ids = await captionTargets?.call() ?? const <int>[];
+      for (var i = 0; i < ids.length; i++) {
         if (shouldStop()) break;
-        final (id, key, level) = uncaptioned[i];
-        if (level < 1) continue; // its text reading failed above
-        onProgress('AI is describing your newest photos: ${i + 1} of ${uncaptioned.length}');
-        onCount?.call(i, uncaptioned.length);
+        onProgress('AI is describing one photo per event: ${i + 1} of ${ids.length}');
+        onCount?.call(i, ids.length);
+        final id = ids[i];
         try {
-          final asset = await AssetEntity.fromId(key);
+          final item = await db.evidenceById(id);
+          if (item == null || item.caption.isNotEmpty) continue;
+          final asset = await AssetEntity.fromId(item.sourceKey);
           final bytes = asset == null ? null : await smallJpeg(asset);
           final caption = bytes == null ? null : await ai.caption(bytes);
           if (caption == null) continue; // try again next run
-          final old = (await db.evidenceById(id))!;
-          await db.savePerception(id, text: old.text, labels: old.labels, caption: caption, level: 2);
+          await db.savePerception(id, text: item.text, labels: item.labels, caption: caption, level: 2);
           done++;
           if (done % 5 == 0) await onBatch?.call();
         } catch (e) {
