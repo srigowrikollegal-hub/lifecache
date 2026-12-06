@@ -74,8 +74,8 @@ class AppState extends ChangeNotifier {
     } catch (e) {
       debugPrint('Notifications unavailable: $e');
     }
-    // Open on the most recent day that has events.
-    if (events.isNotEmpty) selectedDay = _dayOf(events.last.start);
+    // Open on today, or the last day before today that has events (not a future plan).
+    selectedDay = _latestPastDay();
     ready = true;
     notifyListeners();
     // Look for new photos and read them straight away, no button needed.
@@ -100,6 +100,13 @@ class AppState extends ChangeNotifier {
     seenGuide = true;
     await db.setSetting('seen_guide', '1');
     notifyListeners();
+  }
+
+  /// Today if it has events, else the most recent earlier day with events.
+  DateTime _latestPastDay() {
+    final today = _dayOf(DateTime.now());
+    final past = days.where((d) => !d.isAfter(today)).toList();
+    return past.isEmpty ? today : past.last;
   }
 
   /// Events that touch the selected day.
@@ -147,7 +154,7 @@ class AppState extends ChangeNotifier {
       setStatus('Building timeline...');
       events = await ingest.rebuildEvents();
       _updateNightly();
-      if (events.isNotEmpty && dayEvents.isEmpty) selectedDay = _dayOf(events.last.start);
+      if (events.isNotEmpty && dayEvents.isEmpty) selectedDay = _latestPastDay();
       // Then read the new photos with on-device AI (can be stopped).
       await _perceive();
       return result;

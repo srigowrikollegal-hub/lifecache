@@ -41,4 +41,10 @@ void main() {
     expect(pickCaptionTargets(events), [11, 3]); // middle photo of each, newest first, skips described
     expect(pickCaptionTargets(events, max: 1), [11]);
   });
+
+  test('titles stop at garbled OCR words', () {
+    expect(cleanWords('Rebuilding Your Past B0c?dest of the day'), ['Rebuilding', 'Your', 'Past']);
+    expect(cleanWords('#@! x9z Boarding pass, Gate 12'), ['Boarding', 'pass', 'Gate', '12']);
+    expect(cleanWords('12:30 4G'), isEmpty);
+  });
 }

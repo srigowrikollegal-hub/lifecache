@@ -212,7 +212,7 @@ String _titleFor(List<EvidenceItem> real, List<EvidenceItem> cal) {
   }
   // No caption yet: use the first words of text read from a screenshot or slide.
   for (final e in real) {
-    final words = e.text.split(' ').where((w) => RegExp(r'[A-Za-z]{2}').hasMatch(w)).take(6).toList();
+    final words = cleanWords(e.text);
     if (words.length >= 2) return '"${words.join(' ')}"';
   }
   // No text either: name it by the two things seen in the most photos.
@@ -230,4 +230,26 @@ String _titleFor(List<EvidenceItem> real, List<EvidenceItem> cal) {
     return real.length == 1 ? 'Screenshot' : '${real.length} screenshots';
   }
   return real.length == 1 ? '1 photo' : '${real.length} photos';
+}
+
+/// The first clean words of OCR text (at most 6), stopping at the first garbled
+/// one like "B0c?dest", so a title never shows OCR noise.
+/// A clean word is letters only, a plain number, or a short capital code, ignoring edge punctuation.
+List<String> cleanWords(String text) {
+  final words = <String>[];
+  for (final raw in text.split(' ')) {
+    final w = raw.replaceAll(RegExp(r"^[^A-Za-z0-9]+|[^A-Za-z0-9]+$"), ''); // trim quotes, commas...
+    if (w.isEmpty) continue;
+    final ok = RegExp(r"^[A-Za-z][A-Za-z'-]*$").hasMatch(w) || // a word
+        RegExp(r'^[0-9]+([:.][0-9]+)?$').hasMatch(w) || // a number or time
+        RegExp(r'^[A-Z0-9]{2,6}$').hasMatch(w); // a code like 6E or A55
+    if (!ok) {
+      if (words.length >= 2) break; // keep the clean phrase we have
+      words.clear(); // noise before any phrase: start again after it
+      continue;
+    }
+    words.add(w);
+    if (words.length == 6) break;
+  }
+  return words.any((w) => RegExp('[A-Za-z]{2}').hasMatch(w)) ? words : [];
 }

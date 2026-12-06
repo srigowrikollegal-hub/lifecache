@@ -196,7 +196,7 @@ class _Collage extends StatelessWidget {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-          const SizedBox(width: 90), // room for the stamp
+          const SizedBox(width: 132), // room for the stamp
         ]),
       );
     }

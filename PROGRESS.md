@@ -175,3 +175,8 @@ Models (downloaded once from HuggingFace, then used offline):
   place) on top of ST-DBSCAN, so this changes CLAUDE.md's pure 30 min eps rule; dHash look-hash for bursts
   (<= 10 of 64 bits); Brier + ECE calibration on the Evaluation screen. 85 tests pass, APK builds.
   Not yet checked on the phone. PhotoTOC constants are from memory of the paper; not re-verified in the PDF.
+- 6 Dec phone check: received-picture filter dropped 348 of 616 pictures (268 own photos left); all 268 read
+  (OCR + labels + dHash) in a few minutes; "Project demo" became PROVEN from a photo mentioning "demo". Fixed:
+  app opened on a future day (calendar plans) -> now today or the latest past day; stamp covered card text;
+  OCR noise in titles ("B0c?dest") -> titles stop at the first garbled word. Gemma captions: model loaded, first
+  caption still running after several minutes (slow on this phone).
