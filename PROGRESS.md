@@ -187,3 +187,6 @@ Models (downloaded once from HuggingFace, then used offline):
   Screenshots of LifeCache itself are never evidence (seen on the phone: one "proved" a flight plan).
   Dashboard: 24 h day strip (tap to jump), scene icon + "seen: ..." reasons + AI caption line on cards.
   DEMO.md: at-home demo day plan. 91 tests pass. Not yet installed on the phone (USB dropped).
+- 6 Dec phone: Gemma had written 0 captions ever. Logcat showed the GPU (OpenCL) path looping on
+  "SOCL: Valid mapped region entry not found". Now CPU backend first, GPU fallback, and a 2-minute limit per caption
+  (stops captioning for that run). Calendar-only card text no longer squeezed by the stamp.

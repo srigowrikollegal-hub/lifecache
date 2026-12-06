@@ -59,7 +59,9 @@ class AiService {
     await FlutterGemma.installModel(modelType: choice.modelType, fileType: choice.fileType)
         .fromNetwork(choice.url, token: huggingFaceToken.isEmpty ? null : huggingFaceToken)
         .install();
-    for (final backend in [PreferredBackend.gpu, PreferredBackend.cpu]) {
+    // CPU first: on the Galaxy A55 the GPU (OpenCL) path loops on driver errors
+    // ("SOCL: Valid mapped region entry not found") and never returns.
+    for (final backend in [PreferredBackend.cpu, PreferredBackend.gpu]) {
       try {
         _llm = await FlutterGemma.getActiveModel(
           maxTokens: choice.maxTokens,

@@ -201,22 +201,23 @@ class _Collage extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     if (photos.isEmpty) {
       final travel = event.isTravel;
+      // Text sits at the bottom-left, the stamp at the top-right, so they never overlap.
       return Container(
         decoration: BoxDecoration(
           color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(10),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        child: Row(children: [
-          Icon(travel ? Icons.route : Icons.event_note, size: 32, color: scheme.outline),
-          const SizedBox(width: 12),
-          Expanded(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+        alignment: Alignment.bottomLeft,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(travel ? Icons.route : Icons.event_note, size: 22, color: scheme.outline),
+          const SizedBox(width: 8),
+          Flexible(
             child: Text(
-              travel ? 'No photos: the app guessed you were travelling.' : 'Only a calendar plan. No photo shows it happened.',
+              travel ? 'No photos: guessed from a gap between places.' : 'Only a calendar plan, no photo yet.',
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-          const SizedBox(width: 132), // room for the stamp
         ]),
       );
     }

@@ -115,6 +115,7 @@ class PerceptionService {
     }
     if (done > 0) await onBatch?.call();
 
+    var captionsTooSlow = false;
     if (ai.canCaption) {
       final ids = await captionTargets?.call() ?? const <int>[];
       for (var i = 0; i < ids.length; i++) {
@@ -127,7 +128,14 @@ class PerceptionService {
           if (item == null || item.caption.isNotEmpty) continue;
           final asset = await AssetEntity.fromId(item.sourceKey);
           final bytes = asset == null ? null : await smallJpeg(asset);
-          final caption = bytes == null ? null : await ai.caption(bytes);
+          // Never wait forever: if the model takes over 2 minutes, stop captioning for this run.
+          final caption = bytes == null
+              ? null
+              : await ai.caption(bytes).timeout(const Duration(minutes: 2), onTimeout: () {
+                  captionsTooSlow = true;
+                  return null;
+                });
+          if (captionsTooSlow) break;
           if (caption == null) continue; // try again next run
           await db.savePerception(id, text: item.text, labels: item.labels, caption: caption, level: 2);
           done++;
