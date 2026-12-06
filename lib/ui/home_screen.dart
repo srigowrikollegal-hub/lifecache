@@ -66,6 +66,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (r == null) return;
       final notes = [
         '${r.newPhotos} new photos, ${r.newCalendar} new calendar entries',
+        if (appState.ingest.skippedReceived > 0)
+          '${appState.ingest.skippedReceived} received pictures skipped (chats, downloads)',
         if (!r.photoPermission) 'no photo permission',
         if (!r.calendarPermission) 'no calendar permission',
       ];

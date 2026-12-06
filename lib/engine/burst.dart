@@ -1,3 +1,4 @@
+import 'dhash.dart';
 import 'evidence.dart';
 import 'geo.dart';
 
@@ -6,11 +7,13 @@ class BurstSettings {
   final Duration window; // taken within this time of the burst's first photo
   final double maxMetres; // and this close (if both have GPS)
   final double minSimilarity; // and this similar in meaning (if both have embeddings)
+  final int maxHashBits; // and look alike: dHash differs in at most this many of 64 bits
 
   const BurstSettings({
     this.window = const Duration(seconds: 60),
     this.maxMetres = 50,
     this.minSimilarity = 0.9,
+    this.maxHashBits = 10, // common starting point for 64-bit dHash
   });
 }
 
@@ -32,7 +35,10 @@ Map<int, int> findBurstDuplicates(List<EvidenceItem> items, [BurstSettings s = c
       if (k.source != e.source) continue;
       if (e.time.difference(k.time).abs() > s.window) continue;
       if (k.hasGps && e.hasGps && haversineMetres(k.lat!, k.lng!, e.lat!, e.lng!) > s.maxMetres) continue;
-      if (k.embedding != null && e.embedding != null &&
+      if (k.dhash != null && e.dhash != null) {
+        // Best test: do the two pictures actually look the same?
+        if (hammingDistance(k.dhash!, e.dhash!) > s.maxHashBits) continue;
+      } else if (k.embedding != null && e.embedding != null &&
           cosineSimilarity(k.embedding!, e.embedding!) < s.minSimilarity) {
         continue;
       }

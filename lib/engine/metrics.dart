@@ -41,3 +41,33 @@ EvalMetrics computeMetrics({required List<Mark> eventMarks, required List<Mark> 
     _ratio(sentenceMarks.where((m) => !m.correct), (m) => m.shownStatus != proven),
   );
 }
+
+/// How well the belief numbers match reality, from events you marked.
+/// Each pair is (belief the app showed, whether you said the event was right).
+class Calibration {
+  final int n;
+  final double? brier; // average (belief - outcome)^2; 0 is perfect, lower is better
+  final double? ece; // expected calibration error over 5 bins; 0 is perfect
+  const Calibration(this.n, this.brier, this.ece);
+}
+
+/// Brier score and ECE (5 equal-width bins). Null when there are no marks.
+Calibration computeCalibration(List<(double belief, bool correct)> pairs, {int bins = 5}) {
+  if (pairs.isEmpty) return const Calibration(0, null, null);
+  double outcome(bool c) => c ? 1.0 : 0.0;
+  final brier = pairs.map((p) => (p.$1 - outcome(p.$2)) * (p.$1 - outcome(p.$2))).reduce((a, b) => a + b) / pairs.length;
+
+  // ECE: group by belief, compare average belief with how often it was right.
+  var ece = 0.0;
+  for (var b = 0; b < bins; b++) {
+    final inBin = pairs.where((p) {
+      final i = (p.$1 * bins).floor().clamp(0, bins - 1);
+      return i == b;
+    }).toList();
+    if (inBin.isEmpty) continue;
+    final avgBelief = inBin.map((p) => p.$1).reduce((a, c) => a + c) / inBin.length;
+    final accuracy = inBin.where((p) => p.$2).length / inBin.length;
+    ece += inBin.length / pairs.length * (avgBelief - accuracy).abs();
+  }
+  return Calibration(pairs.length, brier, ece);
+}

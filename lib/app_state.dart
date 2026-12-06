@@ -56,10 +56,10 @@ class AppState extends ChangeNotifier {
     setupDone = (await db.getSetting('setup_done')) == '1';
     reduceMotion = (await db.getSetting('reduce_motion')) == '1';
     seenGuide = (await db.getSetting('seen_guide')) == '1';
-    // The photo reader improved (headlines, cleaner labels): read old photos again once.
-    if ((await db.getSetting('reading_version')) != '2') {
+    // The photo reader improved (headlines, cleaner labels, look hash): read old photos again once.
+    if ((await db.getSetting('reading_version')) != '3') {
       await db.resetPhotoReading();
-      await db.setSetting('reading_version', '2');
+      await db.setSetting('reading_version', '3');
     }
     lockEnabled = (await db.getSetting('lock')) == '1';
     final lang = await db.getSetting('answer_language');

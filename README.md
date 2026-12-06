@@ -33,14 +33,23 @@ to know which parts are backed by evidence and which are guesses.
   verified in English first, and a translation that changes an evidence ID or a number is rejected.
 - **Fix-it feedback**: CONTRADICTED events ask "Which is right?". Your answer becomes "Confirmed by you"
   evidence (mass 0.95). "This is wrong" lowers that source type's mass for you, and the Why panel shows it.
-- **Burst de-duplication**: ten near-identical shots of one moment count as one piece of evidence.
+- **Burst de-duplication**: ten near-identical shots of one moment count as one piece of evidence. "Near-identical"
+  is decided by a 64-bit perceptual hash (dHash, Krawetz): at most 10 of 64 bits may differ.
+- **Received pictures are not evidence**: images in chat-app and download folders (WhatsApp, Telegram, Download...)
+  are skipped, because their date is when you received them, not when anything happened to you.
+- **Adaptive event boundaries (PhotoTOC)**: on top of ST-DBSCAN, an event is also split where the pause is much
+  longer than the local rhythm of photos (log-gap test from Platt et al., Microsoft Research 2002), unless GPS shows
+  you stayed in the same place.
+- **Smarter photo names**: screenshot/slide names use the headline (largest-font line), vague ML Kit labels are
+  dropped, and the vision model describes one representative photo per event.
 - **Memory practice quiz** built only from PROVEN events, with score history.
 - **Nightly notification** (optional): "Today: X proven, Y guessed, Z contradicted".
 - **Caregiver PDF** of a day's PROVEN events (no photos, no locations). It is only shared when you tap Share.
 - **Privacy**: fully on-device after a one-time model download. Optional fingerprint lock. "Forget this
   event" deletes its evidence rows, embeddings, AI sentences and marks, and stops a re-scan from adding them back.
 - **Benchmark** screen (real measured time per stage) and **Evaluation** screen (you mark events and
-  sentences correct/incorrect; the app shows precision and the verifier's catch rate).
+  sentences correct/incorrect; the app shows precision, the verifier's catch rate, and calibration of the belief
+  numbers: Brier score and expected calibration error, 0 = perfect).
 - Two calm effects: **Sunset scroll** (the sky follows the time of the event on screen) and **Pour fill**
   (the header glass fills to the share of the day's events that are PROVEN). A Reduce Motion switch turns both off.
 
@@ -133,6 +142,16 @@ screen), then the app works offline.
 - The caregiver PDF font is Latin-only, so non-Latin titles appear as "?".
 - The nightly summary uses the counts from the last time the app updated the timeline that day.
 - Voice notes (speech-to-text) are not included: the speech package needs a newer Flutter than this project uses.
+
+## Methods and references
+
+- ST-DBSCAN spatio-temporal clustering (Birant & Kut, 2007), minPts = 1.
+- PhotoTOC adaptive time-gap boundaries (Platt, Czerwinski & Field, MSR-TR-2002-17): K = log(17), window d = 10,
+  plus a 15-minute minimum gap and a same-place guard (our additions).
+- dHash perceptual hashing (N. Krawetz): 9 x 8 grayscale, 64 bits, Hamming distance <= 10 = same look.
+- Dempster-Shafer evidence combination over {happened, notHappened}.
+- Brier score and expected calibration error (5 bins) for the belief numbers.
+- Claim verification: citation check, entity (time/day/name) presence check, embedding similarity.
 
 ## Future roadmap
 

@@ -47,6 +47,7 @@ class EvidenceItem {
   final double reliability; // DS mass for "happened"
   final bool isSample; // true only for dev SAMPLE data, never used in results
   final String sourceKey; // photo asset id or calendar key, used to show the photo
+  final int? dhash; // 64-bit "how it looks" fingerprint (photos only), null until read
 
   EvidenceItem({
     required this.id,
@@ -62,6 +63,7 @@ class EvidenceItem {
     double? reliability,
     this.isSample = false,
     this.sourceKey = '',
+    this.dhash,
   }) : reliability = reliability ?? defaultReliability[source]!;
 
   /// The ID users see and the AI must cite, e.g. "E12".
@@ -81,6 +83,7 @@ class EvidenceItem {
     List<String>? labels,
     String? caption,
     List<double>? embedding,
+    int? dhash,
   }) {
     return EvidenceItem(
       id: id,
@@ -96,6 +99,7 @@ class EvidenceItem {
       reliability: reliability,
       isSample: isSample,
       sourceKey: sourceKey,
+      dhash: dhash ?? this.dhash,
     );
   }
 }

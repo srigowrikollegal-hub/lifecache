@@ -170,3 +170,8 @@ Models (downloaded once from HuggingFace, then used offline):
   Rules in lib/engine/photo_reading.dart with tests. UI: "evidence journal" look: time rail with status dots,
   photo collage per card, tilted stamp "PROVEN 82%", serif titles, monospace times/IDs, warm paper theme.
   Not yet checked on the phone.
+- 6 Dec, accuracy pass (researched online first): received pictures (WhatsApp/Telegram/Download...) skipped and
+  removed once from older scans; PhotoTOC adaptive split (K=log 17, d=10, min gap 15 min, not if GPS shows same
+  place) on top of ST-DBSCAN, so this changes CLAUDE.md's pure 30 min eps rule; dHash look-hash for bursts
+  (<= 10 of 64 bits); Brier + ECE calibration on the Evaluation screen. 85 tests pass, APK builds.
+  Not yet checked on the phone. PhotoTOC constants are from memory of the paper; not re-verified in the PDF.

@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:google_mlkit_image_labeling/google_mlkit_image_labeling.dart';
@@ -7,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:photo_manager/photo_manager.dart';
 
 import '../data/database.dart';
+import '../engine/dhash.dart';
 import '../engine/evidence.dart';
 import '../engine/photo_reading.dart';
 import 'ai_service.dart';
@@ -49,6 +51,21 @@ class PerceptionService {
     return file.writeAsBytes(bytes, flush: true);
   }
 
+  /// The picture's dHash: shrink it to 9 x 8 pixels, make it gray, compare neighbours.
+  Future<int?> lookHash(File file) async {
+    final codec = await ui.instantiateImageCodec(await file.readAsBytes(), targetWidth: 9, targetHeight: 8);
+    final image = (await codec.getNextFrame()).image;
+    final rgba = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+    image.dispose();
+    codec.dispose();
+    if (rgba == null) return null;
+    final px = rgba.buffer.asUint8List();
+    final gray = [
+      for (var i = 0; i < 72; i++) (0.299 * px[i * 4] + 0.587 * px[i * 4 + 1] + 0.114 * px[i * 4 + 2]).round(),
+    ];
+    return dHash(gray);
+  }
+
   /// A small JPEG for the vision model (768 px is enough and saves memory).
   Future<Uint8List?> smallJpeg(AssetEntity asset) =>
       asset.thumbnailDataWithSize(const ThumbnailSize(768, 768), quality: 85);
@@ -84,7 +101,11 @@ class PerceptionService {
           continue;
         }
         await db.savePerception(id,
-            text: await readText(file), labels: await readLabels(file), caption: '', level: 1);
+            text: await readText(file),
+            labels: await readLabels(file),
+            caption: '',
+            level: 1,
+            dhash: await lookHash(file));
         done++;
         if (done == 5 || done % 50 == 0) await onBatch?.call();
       } catch (e) {

@@ -26,6 +26,9 @@ class AppDatabase {
 
   /// Tables added after version 1. "IF NOT EXISTS" makes this safe on every open.
   static Future<void> _addExtraTables(Database db) async {
+    // dhash column was added later: add it to older databases once.
+    final cols = await db.rawQuery('PRAGMA table_info(evidence)');
+    if (!cols.any((c) => c['name'] == 'dhash')) await db.execute('ALTER TABLE evidence ADD COLUMN dhash INTEGER');
     // Source keys the user asked us to forget, so a later scan never re-adds them.
     // Only the photo/calendar key is kept, no content.
     await db.execute('CREATE TABLE IF NOT EXISTS forgotten(source_key TEXT PRIMARY KEY, created INTEGER NOT NULL)');
@@ -51,7 +54,8 @@ class AppDatabase {
         embedding BLOB,                    -- float32 vector
         reliability REAL NOT NULL,
         perceived INTEGER NOT NULL DEFAULT 0, -- 0 nothing, 1 OCR + labels, 2 also AI caption
-        is_sample INTEGER NOT NULL DEFAULT 0
+        is_sample INTEGER NOT NULL DEFAULT 0,
+        dhash INTEGER                      -- 64-bit look fingerprint, for near-duplicates
       )''');
     await db.execute('CREATE INDEX idx_evidence_time ON evidence(time)');
 
@@ -179,10 +183,25 @@ class AppDatabase {
   /// Save AI perception results for one item. [level] 1 = OCR + labels, 2 = also caption.
   /// The old embedding is cleared because the text changed.
   Future<void> savePerception(int id,
-          {required String text, required List<String> labels, required String caption, required int level}) =>
-      db.update('evidence',
-          {'text': text, 'labels': jsonEncode(labels), 'caption': caption, 'perceived': level, 'embedding': null},
-          where: 'id = ?', whereArgs: [id]);
+          {required String text, required List<String> labels, required String caption, required int level, int? dhash}) =>
+      db.update('evidence', {
+        'text': text,
+        'labels': jsonEncode(labels),
+        'caption': caption,
+        'perceived': level,
+        'embedding': null,
+        'dhash': ?dhash, // only written when we have one
+      }, where: 'id = ?', whereArgs: [id]);
+
+  /// Remove one evidence row (used for received pictures; events are rebuilt after).
+  Future<void> deleteEvidence(int id) => db.delete('evidence', where: 'id = ?', whereArgs: [id]);
+
+  /// Photo rows (id, asset key), used to drop received pictures from older scans.
+  Future<List<(int, String)>> photoKeys() async {
+    final rows = await db.query('evidence',
+        columns: ['id', 'source_key'], where: "source IN ('photo', 'gpsPhoto', 'screenshot')");
+    return [for (final r in rows) (r['id'] as int, r['source_key'] as String)];
+  }
 
   /// Read all photos again with the improved reader (keeps AI captions).
   Future<void> resetPhotoReading() => db.update('evidence', {'perceived': 0, 'text': '', 'labels': '[]', 'embedding': null},
@@ -246,6 +265,7 @@ class AppDatabase {
       reliability: (r['reliability'] as num).toDouble(),
       isSample: (r['is_sample'] as int) == 1,
       sourceKey: r['source_key'] as String,
+      dhash: r['dhash'] as int?,
     );
   }
 

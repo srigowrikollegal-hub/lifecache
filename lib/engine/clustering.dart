@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'evidence.dart';
 import 'geo.dart';
 
@@ -6,11 +8,15 @@ class ClusterSettings {
   final Duration timeEps; // items closer than this in time can be neighbours
   final double distanceEpsMetres; // ... and closer than this in space
   final double minCaptionSimilarity; // ... and at least this similar in meaning
+  final bool adaptiveSplit; // also split at unusually long pauses (PhotoTOC)
+  final Duration minSplitGap; // a pause must be at least this long to split
 
   const ClusterSettings({
     this.timeEps = const Duration(minutes: 30),
     this.distanceEpsMetres = 200,
     this.minCaptionSimilarity = 0.35,
+    this.adaptiveSplit = true,
+    this.minSplitGap = const Duration(minutes: 15),
   });
 }
 
@@ -65,8 +71,61 @@ List<List<EvidenceItem>> clusterEvidence(List<EvidenceItem> items, ClusterSettin
     cluster.sort((a, b) => a.time.compareTo(b.time));
     clusters.add(cluster);
   }
+
+  // Adaptive split: cut a cluster where the pause is much longer than the
+  // usual rhythm of photos around it.
+  if (s.adaptiveSplit && points.length > 2) {
+    final cuts = adaptiveBoundaries([for (final p in points) p.time], minGap: s.minSplitGap)
+        .map((i) => points[i].id)
+        .toSet(); // ids of photos that START a new event
+    final split = <List<EvidenceItem>>[];
+    for (final c in clusters) {
+      var part = <EvidenceItem>[];
+      for (final e in c) {
+        if (part.isNotEmpty && cuts.contains(e.id) && !_samePlace(part.last, e, s)) {
+          split.add(part);
+          part = [];
+        }
+        part.add(e);
+      }
+      split.add(part);
+    }
+    clusters
+      ..clear()
+      ..addAll(split);
+  }
   clusters.sort((a, b) => a.first.time.compareTo(b.first.time));
   return clusters;
+}
+
+/// Both have GPS and are within the distance limit: you stayed put, so a pause
+/// alone (e.g. the Q&A 20 minutes after a talk) is not a new event.
+bool _samePlace(EvidenceItem a, EvidenceItem b, ClusterSettings s) =>
+    a.hasGps && b.hasGps && haversineMetres(a.lat!, a.lng!, b.lat!, b.lng!) <= s.distanceEpsMetres;
+
+/// PhotoTOC adaptive event boundaries (Platt, Czerwinski & Field, Microsoft Research, 2002).
+/// [times] must be sorted. Gap g_N (between photo N-1 and N) is a boundary when
+///   log(g_N) >= K + average of log(g) over the gaps from N-d to N+d.
+/// Logs are used because gaps range from seconds to days. Only gaps of at
+/// least [minGap] count, so a short coffee break never splits an event.
+/// Returns the indexes N of photos that start a new event.
+Set<int> adaptiveBoundaries(List<DateTime> times,
+    {int d = 10, double k = 2.833, Duration minGap = const Duration(minutes: 15)}) { // k = log(17)
+  final logGaps = [
+    for (var i = 1; i < times.length; i++) math.log(times[i].difference(times[i - 1]).inSeconds.abs() + 1.0),
+  ];
+  final cuts = <int>{};
+  for (var n = 0; n < logGaps.length; n++) {
+    final from = math.max(0, n - d), to = math.min(logGaps.length - 1, n + d);
+    var sum = 0.0;
+    for (var i = from; i <= to; i++) {
+      sum += logGaps[i];
+    }
+    final average = sum / (to - from + 1);
+    final gapSeconds = times[n + 1].difference(times[n]).inSeconds.abs();
+    if (gapSeconds >= minGap.inSeconds && logGaps[n] >= k + average) cuts.add(n + 1);
+  }
+  return cuts;
 }
 
 /// How long two time ranges overlap. Zero if they don't overlap.

@@ -7,6 +7,7 @@ import '../data/database.dart';
 import '../engine/evidence.dart';
 import '../engine/fact_engine.dart';
 import '../engine/life_event.dart';
+import '../engine/media_origin.dart';
 
 /// Result of one scan, shown to the user.
 class ScanResult {
@@ -57,11 +58,25 @@ class IngestService {
 
     final known = await db.knownSourceKeys();
     var photos = 0, calendar = 0;
+    if (photoOk) await _dropReceivedOnce();
     if (photoOk) photos = await _scanPhotos(from, now, known, onProgress);
     if (calOk) calendar = await _scanCalendar(from, now, known);
     await db.setSetting('last_scan_ms', now.millisecondsSinceEpoch.toString());
     await db.setSetting('photo_access', !photoOk ? 'none' : (limited ? 'limited' : 'full'));
     return ScanResult(photos, calendar, photoOk, calOk, limited);
+  }
+
+  /// How many received pictures the last scan skipped (shown to the user).
+  int skippedReceived = 0;
+
+  /// Once: remove received pictures that older versions added to the database.
+  Future<void> _dropReceivedOnce() async {
+    if ((await db.getSetting('origin_filter')) == '1') return;
+    for (final (id, key) in await db.photoKeys()) {
+      final asset = await AssetEntity.fromId(key);
+      if (asset != null && isReceivedMedia(asset.relativePath ?? '')) await db.deleteEvidence(id);
+    }
+    await db.setSetting('origin_filter', '1');
   }
 
   Future<int> _scanPhotos(DateTime from, DateTime to, Set<String> known, void Function(String)? onProgress) async {
@@ -71,12 +86,18 @@ class IngestService {
     );
     final total = await PhotoManager.getAssetCount(filterOption: filter, type: RequestType.image);
     var added = 0;
+    skippedReceived = 0;
     const page = 100;
     for (var start = 0; start < total; start += page) {
       final assets = await PhotoManager.getAssetListRange(
           start: start, end: (start + page).clamp(0, total), filterOption: filter, type: RequestType.image);
       for (final a in assets) {
         if (known.contains(a.id)) continue;
+        // Pictures sent to you (WhatsApp, downloads...) don't show what YOU did.
+        if (isReceivedMedia(a.relativePath ?? '')) {
+          skippedReceived++;
+          continue;
+        }
         // On Android 10+ GPS must be read separately (needs ACCESS_MEDIA_LOCATION).
         final ll = await a.latlngAsync();
         double? lat = ll?.latitude, lng = ll?.longitude;

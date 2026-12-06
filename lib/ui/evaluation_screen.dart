@@ -54,10 +54,21 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
         sentenceMarks: [for (final e in _marks.entries) if (e.key.$1 == 'sentence') Mark(e.value.$1, e.value.$2)],
       );
 
+  /// Belief vs your verdict for each marked event that still exists (not Travel, which has no real belief).
+  Calibration get _calibration {
+    final byKey = {for (final e in appState.events) e.key: e};
+    return computeCalibration([
+      for (final m in _marks.entries)
+        if (m.key.$1 == 'event' && byKey[m.key.$2] != null && !byKey[m.key.$2]!.isTravel)
+          (byKey[m.key.$2]!.why.belief, m.value.$2),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
     final m = _metrics;
+    final cal = _calibration;
     // SAMPLE data is never used in results.
     final real = appState.events.where((e) => !e.items.any((i) => i.isSample)).toList();
     return DefaultTabController(
@@ -81,6 +92,11 @@ class _EvaluationScreenState extends State<EvaluationScreen> {
                   Text('CONTRADICTED events that were really wrong: ${m.contradictionsRight.label}'),
                   Text('PROVEN sentences correct: ${m.sentencePrecision.label}'),
                   Text('Verifier catch rate (wrong sentences not marked PROVEN): ${m.catchRate.label}'),
+                  // Do the belief numbers mean what they say? 0 = perfect.
+                  Text(cal.n == 0
+                      ? 'Calibration: no data yet'
+                      : 'Calibration (n=${cal.n}): Brier ${cal.brier!.toStringAsFixed(2)}, '
+                          'ECE ${cal.ece!.toStringAsFixed(2)} (0 is perfect)'),
                 ]),
               ),
             ),
