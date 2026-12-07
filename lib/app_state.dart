@@ -203,6 +203,18 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// Answer a question. Background photo captions pause and the caption being
+  /// written is stopped, so the user's question gets the model straight away.
+  Future<AskResult> ask(String question, {void Function(String soFar)? onText}) async {
+    ai.userWaiting = true;
+    await ai.interrupt();
+    try {
+      return await asker.ask(question, language: answerLanguage, onText: onText);
+    } finally {
+      ai.userWaiting = false; // captions carry on where they paused
+    }
+  }
+
   /// Ask the running AI job to stop after the current photo.
   void stopAi() => _stopRequested = true;
 

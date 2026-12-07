@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter_gemma/flutter_gemma.dart';
@@ -16,6 +17,12 @@ class AiService {
   InferenceModel? _llm; // loaded lazily, kept in memory
   EmbeddingModel? _embedder;
   String? lastError;
+
+  // The model can only do one job at a time, so jobs wait in a queue.
+  Future<void> _queue = Future.value();
+  InferenceChat? _activeChat; // the job running now, so it can be stopped
+  bool userWaiting = false; // the user asked a question: background captions pause
+  bool lastTimedOut = false; // the last job hit its time limit
 
   bool get hasLlm => llmChoice != null;
   bool get canCaption => llmChoice?.vision ?? false;
@@ -90,24 +97,62 @@ class AiService {
     return _embedder;
   }
 
-  /// One fresh conversation, asked once, answer returned as plain text.
-  Future<String?> _ask(Message message, {double temperature = 0.2}) async {
-    final model = await _loadLlm();
-    if (model == null) return null;
-    final chat = await model.createChat(
-      temperature: temperature,
-      topK: 1, // always pick the most likely word: steadier, less made-up text
-      supportImage: message.hasImage,
-      modelType: llmChoice!.modelType,
-    );
+  /// Run [job] after the AI job before it has finished.
+  Future<T> _oneAtATime<T>(Future<T> Function() job) {
+    final result = _queue.then((_) => job());
+    _queue = result.then((_) {}, onError: (_) {}); // a failed job must not block the queue
+    return result;
+  }
+
+  /// Stop what the model is writing right now (the user's question goes first).
+  Future<void> interrupt() async {
     try {
-      await chat.addQueryChunk(message);
-      final response = await chat.generateChatResponse();
-      return response is TextResponse ? response.token.trim() : null;
-    } finally {
-      await chat.close();
+      await _activeChat?.stopGeneration();
+    } catch (_) {
+      // Nothing was running, or it had just finished.
     }
   }
+
+  /// One fresh conversation, asked once. The answer streams in word by word:
+  /// [onText] gets the text so far. After [limit] the model is stopped and the
+  /// text written so far is returned ([lastTimedOut] is then true).
+  Future<String?> _ask(Message message, {void Function(String soFar)? onText, Duration? limit}) =>
+      _oneAtATime(() async {
+        final model = await _loadLlm();
+        if (model == null) return null;
+        final chat = await model.createChat(
+          temperature: 0.2,
+          topK: 1, // always pick the most likely word: steadier, less made-up text
+          supportImage: message.hasImage,
+          modelType: llmChoice!.modelType,
+        );
+        _activeChat = chat;
+        lastTimedOut = false;
+        final text = StringBuffer();
+        final timer = limit == null
+            ? null
+            : Timer(limit, () {
+                lastTimedOut = true;
+                chat.stopGeneration();
+              });
+        try {
+          await chat.addQueryChunk(message);
+          await for (final r in chat.generateChatResponseAsync()) {
+            if (r is TextResponse) {
+              text.write(r.token);
+              onText?.call(text.toString());
+            }
+          }
+        } catch (e) {
+          // Stopping can end the stream with an error: keep what was written.
+          if (text.isEmpty && !lastTimedOut) rethrow;
+        } finally {
+          timer?.cancel();
+          _activeChat = null;
+          await chat.close();
+        }
+        return text.toString().trim();
+      });
 
   /// One-line caption of a photo. Returns null if no vision model.
   Future<String?> caption(Uint8List jpegBytes) async {
@@ -117,14 +162,16 @@ class AiService {
           'Only say what is visible. Do not guess names or places.',
       imageBytes: jpegBytes,
       isUser: true,
-    ));
-    if (text == null) return null;
+    ), limit: const Duration(minutes: 2));
+    // Stopped for the user's question, or too slow: don't save half a caption.
+    if (text == null || text.isEmpty || userWaiting || lastTimedOut) return null;
     // Keep only the first line, without quotes.
     return text.split('\n').first.replaceAll('"', '').trim();
   }
 
-  /// Ask the LLM a text-only prompt.
-  Future<String?> generate(String prompt) => _ask(Message.text(text: prompt, isUser: true));
+  /// Ask the LLM a text-only prompt. [onText] shows the answer as it is written.
+  Future<String?> generate(String prompt, {void Function(String soFar)? onText, Duration? limit}) =>
+      _ask(Message.text(text: prompt, isUser: true), onText: onText, limit: limit);
 
   /// Meaning vector for a stored evidence item.
   Future<List<double>?> embedDocument(String text) async {

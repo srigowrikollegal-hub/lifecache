@@ -53,3 +53,33 @@ IconData sceneIcon(String? sceneId) => switch (sceneId) {
       'plan' => Icons.event_note,
       _ => Icons.photo_outlined,
     };
+
+// Brand colours. Teal = the fact engine (maths), violet = the on-device AI.
+const engineColor = Color(0xFF0F9F9A);
+const aiColor = Color(0xFF7C4DFF);
+const inkColor = Color(0xFF1E1B4B);
+
+/// The app's dawn-to-dusk gradient, used on headers and the Ask button.
+const brandGradient = LinearGradient(
+  begin: Alignment.topLeft,
+  end: Alignment.bottomRight,
+  colors: [Color(0xFF4F46E5), Color(0xFF9333EA), Color(0xFFEC4899), Color(0xFFF97316)],
+  stops: [0, 0.4, 0.75, 1],
+);
+
+/// One accent colour per scene, so cards and icons are easy to tell apart.
+Color sceneColor(String? sceneId) => switch (sceneId) {
+      'meal' => const Color(0xFFF97316),
+      'work' => const Color(0xFF4F46E5),
+      'exercise' => const Color(0xFF16A34A),
+      'travel' => const Color(0xFF0EA5E9),
+      'payment' => const Color(0xFFDB2777),
+      'people' => const Color(0xFFE11D48),
+      'outdoors' => const Color(0xFF65A30D),
+      'plan' => const Color(0xFF9333EA),
+      _ => const Color(0xFF64748B),
+    };
+
+// Fonts built into Android: monospace for numbers and IDs, serif for headings.
+const monoFont = 'monospace';
+const serifFont = 'serif';

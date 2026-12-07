@@ -119,6 +119,7 @@ class PerceptionService {
     if (ai.canCaption) {
       final ids = await captionTargets?.call() ?? const <int>[];
       for (var i = 0; i < ids.length; i++) {
+        await _waitForUser(shouldStop); // a question from the user goes first
         if (shouldStop()) break;
         onProgress('AI is describing one photo per event: ${i + 1} of ${ids.length}');
         onCount?.call(i, ids.length);
@@ -129,12 +130,8 @@ class PerceptionService {
           final asset = await AssetEntity.fromId(item.sourceKey);
           final bytes = asset == null ? null : await smallJpeg(asset);
           // Never wait forever: if the model takes over 2 minutes, stop captioning for this run.
-          final caption = bytes == null
-              ? null
-              : await ai.caption(bytes).timeout(const Duration(minutes: 2), onTimeout: () {
-                  captionsTooSlow = true;
-                  return null;
-                });
+          final caption = bytes == null ? null : await ai.caption(bytes);
+          if (ai.lastTimedOut && !ai.userWaiting) captionsTooSlow = true;
           if (captionsTooSlow) break;
           if (caption == null) continue; // try again next run
           await db.savePerception(id, text: item.text, labels: item.labels, caption: caption, level: 2);
@@ -157,10 +154,18 @@ class PerceptionService {
     if (!ai.hasEmbedder) return;
     final items = await db.pendingEmbedding();
     for (var i = 0; i < items.length; i++) {
+      await _waitForUser(shouldStop);
       if (shouldStop()) return;
       onProgress('Building search memory: ${i + 1} of ${items.length}');
       final vector = await ai.embedDocument(textForEmbedding(items[i]));
       if (vector != null) await db.saveEmbedding(items[i].id, vector);
+    }
+  }
+
+  /// Pause background AI work while the user is waiting for an answer.
+  Future<void> _waitForUser(bool Function() shouldStop) async {
+    while (ai.userWaiting && !shouldStop()) {
+      await Future<void>.delayed(const Duration(milliseconds: 500));
     }
   }
 

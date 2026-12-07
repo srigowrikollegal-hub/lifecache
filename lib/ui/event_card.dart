@@ -9,9 +9,6 @@ import 'format.dart';
 /// Fixed card height, so the sunset sky can tell which card is on screen.
 const double cardExtent = 236;
 
-/// Typewriter font for times and evidence IDs, serif for titles (both built into Android).
-const monoFont = 'monospace';
-const serifFont = 'serif';
 
 /// One event on the timeline, styled like a page in an evidence journal:
 /// a time rail on the left, the photos as a collage, and a rubber stamp with the label.

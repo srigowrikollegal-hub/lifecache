@@ -44,7 +44,12 @@ class AskService {
   final AppDatabase db;
   final AiService ai;
 
-  Future<AskResult> ask(String question, {DateTime? now, AnswerLanguage language = AnswerLanguage.english}) async {
+  /// How long the AI may write before it is stopped (CPU answers are slow).
+  static const answerLimit = Duration(seconds: 90);
+
+  /// [onText] receives the AI's answer while it is being written.
+  Future<AskResult> ask(String question,
+      {DateTime? now, AnswerLanguage language = AnswerLanguage.english, void Function(String soFar)? onText}) async {
     final timings = <String, int>{};
     final sw = Stopwatch()..start();
 
@@ -64,7 +69,8 @@ class AskService {
         window == null ? await db.allEvidence() : await db.evidenceBetween(window.start, window.end);
 
     // 2. Retrieve the most relevant items: by meaning if we can, else by shared words.
-    final topK = (ai.llmChoice?.maxTokens ?? 4096) >= 4096 ? 12 : 6;
+    // Fewer items = a shorter prompt = a faster answer on the phone's CPU.
+    final topK = (ai.llmChoice?.maxTokens ?? 4096) >= 4096 ? 8 : 5;
     final evidence = await _retrieve(question, candidates, topK);
     evidence.sort((a, b) => a.time.compareTo(b.time));
     timings['retrieval'] = sw.elapsedMilliseconds;
@@ -82,12 +88,15 @@ class AskService {
 
     // 3. The LLM writes an answer that must cite evidence IDs.
     sw.reset();
-    final answer = await ai.generate(buildPrompt(question, evidence)) ?? '';
+    final answer = await ai.generate(buildPrompt(question, evidence), onText: onText, limit: answerLimit) ?? '';
+    final timedOut = ai.lastTimedOut;
     timings['generation'] = sw.elapsedMilliseconds;
     if (answer.isEmpty) {
       return AskResult(
           question: question, window: window, evidence: evidence, answer: '', checks: const [], timingsMs: timings,
-          error: ai.lastError ?? 'The model returned no answer.');
+          error: timedOut
+              ? 'The AI wrote nothing in ${answerLimit.inSeconds} s. The fact engine answer above still holds.'
+              : ai.lastError ?? 'The model returned no answer.');
     }
 
     // 4. Maths checks: verify each sentence against the evidence it cites.
@@ -123,6 +132,9 @@ class AskService {
         answer: answer,
         checks: checks,
         timingsMs: timings,
+        error: timedOut
+            ? 'The AI was stopped after ${answerLimit.inSeconds} s, so its answer may be cut short.'
+            : null,
         language: language,
         englishQuestion: englishQuestion,
         translations: translations,
@@ -161,7 +173,7 @@ String describeEvidence(EvidenceItem e) {
     sourceLabel(e.source),
     if (e.caption.isNotEmpty) (e.source == EvidenceSource.calendar ? 'Title: ' : 'Photo shows: ') + e.caption,
     if (e.labels.isNotEmpty) 'Objects: ${e.labels.join(', ')}',
-    if (e.text.isNotEmpty) 'Text: ${e.text.length > 200 ? '${e.text.substring(0, 200)}...' : e.text}',
+    if (e.text.isNotEmpty) 'Text: ${e.text.length > 120 ? '${e.text.substring(0, 120)}...' : e.text}',
   ];
   return parts.join(' | ');
 }
@@ -170,7 +182,7 @@ String describeEvidence(EvidenceItem e) {
 String buildPrompt(String question, List<EvidenceItem> evidence) => '''
 You help a person remember what happened, using ONLY the evidence below.
 Rules:
-- Write 2 to 5 short sentences.
+- Write 2 to 4 short sentences.
 - End EVERY sentence with the IDs of the evidence it is based on, in square brackets, like [E12] or [E3, E7].
 - Only state times, names and places that appear in the evidence. Never guess.
 - If the evidence does not answer the question, write: I could not find evidence for that.
