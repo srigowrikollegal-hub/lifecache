@@ -39,8 +39,11 @@ every feature"). Never edit photo times or locations. Keep faces and private mes
    burst note, "Linked because ... mention: demo".
 4. **Plans are not proof (15 s):** "Gym" stays GUESSED.
 5. **Contradiction (25 s):** red card, reason, "Which is right?", it resolves.
-6. **Ask (35 s):** "What did I do today?" > colour-coded sentences with [E#] chips, tap a chip to see the photo.
+6. **Ask (35 s):** tap the "What did I do today?" chip. The teal **Fact engine** box answers instantly (no AI);
+   the purple **AI** box writes word by word (about 30-90 s on the CPU: cut this wait in the edit, say so on screen),
+   then turns into colour-coded sentences with [E#] chips. Tap a chip to see the photo.
    Switch to **Kannada** or **Hindi**: verified in English first.
+   Before recording, leave the app open until the "AI is describing..." card is gone, so the AI is free.
 7. **Accuracy and engineering (20 s):** Evaluation (mark 5 events: precision, catch rate, Brier/ECE calibration),
    Benchmark (real timings per stage).
 8. **Care features (15 s):** memory quiz, caregiver PDF, fingerprint lock, "Forget this event".
