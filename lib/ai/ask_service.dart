@@ -57,7 +57,7 @@ class AskService {
     // because the date parser, retrieval and verifier work in English.
     String? englishQuestion;
     if (RegExp(r'[^\x00-\x7F]').hasMatch(question) && ai.hasLlm) {
-      englishQuestion = (await ai.generate(questionToEnglishPrompt(question)))?.trim();
+      englishQuestion = (await ai.generate(questionToEnglishPrompt(question), limit: const Duration(seconds: 45)))?.trim();
       if (englishQuestion != null && englishQuestion.isNotEmpty) question = englishQuestion;
       timings['question translation'] = sw.elapsedMilliseconds;
       sw.reset();
@@ -114,7 +114,7 @@ class AskService {
       sw.reset();
       for (var i = 0; i < checks.length; i++) {
         if (checks[i].removed) continue;
-        final out = (await ai.generate(translatePrompt(checks[i].claim, language)))?.trim() ?? '';
+        final out = (await ai.generate(translatePrompt(checks[i].claim, language), limit: const Duration(seconds: 45)))?.trim() ?? '';
         final problem = out.isEmpty ? 'Translation failed' : translationProblem(checks[i].claim, out);
         if (problem == null) {
           translations[i] = out;

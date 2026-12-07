@@ -137,7 +137,15 @@ class AiService {
               });
         try {
           await chat.addQueryChunk(message);
-          await for (final r in chat.generateChatResponseAsync()) {
+          var stream = chat.generateChatResponseAsync();
+          // Safety net: if the model goes silent well past the limit, give up so the queue never jams.
+          if (limit != null) {
+            stream = stream.timeout(limit + const Duration(seconds: 10), onTimeout: (sink) {
+              lastTimedOut = true;
+              sink.close();
+            });
+          }
+          await for (final r in stream) {
             if (r is TextResponse) {
               text.write(r.token);
               onText?.call(text.toString());
