@@ -26,6 +26,8 @@ class EventCard extends StatelessWidget {
     final photos = _photosOf(event);
     final scene = photos.isEmpty ? null : sceneOf(photos);
     final caption = photos.where((p) => p.caption.isNotEmpty).map((p) => 'AI: ${p.caption}').firstOrNull;
+    final sceneId = _sceneIdFor(event, scene?.scene.id);
+    final accent = sceneColor(sceneId); // one colour per kind of event (meal, work...)
 
     final body = Padding(
       padding: const EdgeInsets.all(10),
@@ -42,8 +44,13 @@ class EventCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Row(children: [
-            Icon(event.isTravel ? Icons.route : _iconFor(event, scene?.scene.id), size: 18, color: theme.colorScheme.primary),
-            const SizedBox(width: 6),
+            Container(
+              width: 26,
+              height: 26,
+              decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+              child: Icon(event.isTravel ? Icons.route : sceneIcon(sceneId), size: 15, color: Colors.white),
+            ),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(event.title,
                   maxLines: 1,
@@ -95,7 +102,8 @@ class EventCard extends StatelessWidget {
               label: '${statusLabel(event.status)} event ${event.title}',
               button: true,
               child: Material(
-                color: const Color(0xFFFFFCF5).withValues(alpha: 0.95), // warm paper
+                // White card with a faint tint of the event's scene colour.
+                color: Color.alphaBlend(accent.withValues(alpha: 0.06), Colors.white).withValues(alpha: 0.96),
                 borderRadius: BorderRadius.circular(14),
                 elevation: 1,
                 child: InkWell(
@@ -259,11 +267,13 @@ List<EvidenceItem> _photosOf(LifeEvent e) => e.items
     .toList();
 
 /// Scene icon from the photos, or from the plan title for calendar-only events.
-IconData _iconFor(LifeEvent e, String? sceneId) {
-  if (sceneId != null) return sceneIcon(sceneId);
+/// The kind of event: from its photos, else from its calendar title.
+String? _sceneIdFor(LifeEvent e, String? sceneId) {
+  if (e.isTravel) return 'travel';
+  if (sceneId != null) return sceneId;
   final plan = e.items.where((i) => i.source == EvidenceSource.calendar).firstOrNull;
-  if (plan != null) return sceneIcon(sceneOfPlan(plan.caption)?.id ?? 'plan');
-  return sceneIcon(null);
+  if (plan != null) return sceneOfPlan(plan.caption)?.id ?? 'plan';
+  return null;
 }
 
 /// "3 photos · 1 screenshot · 1 calendar entry": what this event is built from.

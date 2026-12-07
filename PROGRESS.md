@@ -194,3 +194,12 @@ Models (downloaded once from HuggingFace, then used offline):
   lines need ML Kit line confidence >= 0.85; screenshots are named after their app from the Samsung file name
   ("Screenshot_..._Settings.jpg" -> "Settings screenshot"), backfilled once for older rows; app names feed the
   scene reader (Swiggy = meal, Uber = travel, GPay = payment). Photos re-read once (reading_version 4). 94 tests.
+- 7 Dec: user reported Ask "hangs" on "what happened today". Causes: background Gemma captions (~60 s each on CPU)
+  held the model, and the answer only appeared at the end. Fixes: AI jobs run one at a time in a queue; a question
+  stops the caption being written and pauses captions until it is answered; the AI answer streams word by word with
+  a seconds counter and a 90 s limit (partial answer still verified); prompt trimmed (8 items, 120 chars).
+  New instant "Fact engine" answer (lib/engine/instant_answer.dart): the asked day's events with status, belief and
+  evidence IDs, no AI, shown immediately. Example-question chips. 98 tests pass.
+- 7 Dec UI: brighter design. Gradient hero header (greeting, day, proof glass, 3 status counters, day strip),
+  coloured quick-action tiles (Ask, Memory quiz, Caregiver PDF, Evaluate, Benchmark), gradient Ask button,
+  scene-coloured card icons, colourful guide pages. Not yet checked on the phone (USB not connected).

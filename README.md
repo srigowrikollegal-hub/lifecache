@@ -31,6 +31,9 @@ to know which parts are backed by evidence and which are guesses.
   appear in the cited evidence, and the meaning (embedding similarity) matches. Uncited sentences are
   removed and weak ones are shown as GUESSED. Answers can be shown in **English, Hindi or Kannada**: they are
   verified in English first, and a translation that changes an evidence ID or a number is rejected.
+  Before the AI starts, the **fact engine answers instantly** (no AI): the asked day's events with their status,
+  belief and evidence IDs. The AI answer then streams in word by word (90 s limit; background photo descriptions
+  pause so the question goes first).
 - **Fix-it feedback**: CONTRADICTED events ask "Which is right?". Your answer becomes "Confirmed by you"
   evidence (mass 0.95). "This is wrong" lowers that source type's mass for you, and the Why panel shows it.
 - **Burst de-duplication**: ten near-identical shots of one moment count as one piece of evidence. "Near-identical"

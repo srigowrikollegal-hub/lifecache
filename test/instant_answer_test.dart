@@ -19,7 +19,7 @@ LifeEvent _event(String title, DateTime start, int minutes, ClaimStatus status, 
         steps: const [],
         belief: belief,
         plausibility: 1,
-        contradictions: [if (contradiction != null) contradiction]),
+        contradictions: [?contradiction]),
   );
 }
 

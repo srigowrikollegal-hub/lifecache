@@ -68,13 +68,22 @@ class _AskScreenState extends State<AskScreen> {
     // 2. The AI's answer, shown while it is written.
     AskResult r;
     try {
-      r = await appState.ask(q, onText: (soFar) {
-        if (mounted) setState(() => _live = soFar);
-      });
+      r = await appState.ask(
+        q,
+        onText: (soFar) {
+          if (mounted) setState(() => _live = soFar);
+        },
+      );
     } catch (e) {
       r = AskResult(
-          question: q, window: window, evidence: const [], answer: '', checks: const [], timingsMs: const {},
-          error: 'The AI failed: $e');
+        question: q,
+        window: window,
+        evidence: const [],
+        answer: '',
+        checks: const [],
+        timingsMs: const {},
+        error: 'The AI failed: $e',
+      );
     }
     _clock?.cancel();
     if (!mounted) return; // user left the screen while the AI was thinking
@@ -88,7 +97,10 @@ class _AskScreenState extends State<AskScreen> {
     showModalBottomSheet(
       context: context,
       showDragHandle: true,
-      builder: (_) => Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 24), child: EvidenceTile(item: item)),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        child: EvidenceTile(item: item),
+      ),
     );
   }
 
@@ -119,29 +131,34 @@ class _AskScreenState extends State<AskScreen> {
                 child: DecoratedBox(
                   decoration: const BoxDecoration(gradient: brandGradient, shape: BoxShape.circle),
                   child: IconButton(
-                      onPressed: _ask, icon: const Icon(Icons.arrow_upward, color: Colors.white), tooltip: 'Ask'),
+                    onPressed: _ask,
+                    icon: const Icon(Icons.arrow_upward, color: Colors.white),
+                    tooltip: 'Ask',
+                  ),
                 ),
               ),
             ),
           ),
           const SizedBox(height: 10),
           // One-tap example questions.
-          Wrap(spacing: 8, runSpacing: 4, children: [
-            for (final q in _examples)
-              ActionChip(
-                label: Text(q),
-                avatar: const Icon(Icons.bolt, size: 16, color: aiColor),
-                backgroundColor: aiColor.withValues(alpha: 0.08),
-                side: BorderSide(color: aiColor.withValues(alpha: 0.3)),
-                onPressed: _thinking ? null : () => _ask(q),
-              ),
-          ]),
+          Wrap(
+            spacing: 8,
+            runSpacing: 4,
+            children: [
+              for (final q in _examples)
+                ActionChip(
+                  label: Text(q),
+                  avatar: const Icon(Icons.bolt, size: 16, color: aiColor),
+                  backgroundColor: aiColor.withValues(alpha: 0.08),
+                  side: BorderSide(color: aiColor.withValues(alpha: 0.3)),
+                  onPressed: _thinking ? null : () => _ask(q),
+                ),
+            ],
+          ),
           const SizedBox(height: 10),
           // Answer language. The check always runs on the English answer first.
           SegmentedButton<AnswerLanguage>(
-            segments: [
-              for (final l in AnswerLanguage.values) ButtonSegment(value: l, label: Text(languageName(l))),
-            ],
+            segments: [for (final l in AnswerLanguage.values) ButtonSegment(value: l, label: Text(languageName(l)))],
             selected: {appState.answerLanguage},
             onSelectionChanged: (v) {
               appState.setAnswerLanguage(v.first); // saved for next time
@@ -152,8 +169,11 @@ class _AskScreenState extends State<AskScreen> {
             const SizedBox(height: 24),
             Text('AI writes, maths checks.', style: t.titleMedium?.copyWith(fontWeight: FontWeight.w800)),
             const SizedBox(height: 4),
-            Text('You get two answers: the fact engine\'s timeline (instant) and the on-device AI\'s words. '
-                'Every AI sentence is checked against the evidence it cites.', style: t.bodyMedium),
+            Text(
+              'You get two answers: the fact engine\'s timeline (instant) and the on-device AI\'s words. '
+              'Every AI sentence is checked against the evidence it cites.',
+              style: t.bodyMedium,
+            ),
           ],
           if (_question != null) ...[
             const SizedBox(height: 16),
@@ -167,7 +187,13 @@ class _AskScreenState extends State<AskScreen> {
   }
 
   /// A rounded card with a coloured title bar.
-  Widget _panel({required Color color, required IconData icon, required String title, String? badge, required List<Widget> children}) {
+  Widget _panel({
+    required Color color,
+    required IconData icon,
+    required String title,
+    String? badge,
+    required List<Widget> children,
+  }) {
     return Container(
       margin: const EdgeInsets.only(top: 12),
       decoration: BoxDecoration(
@@ -177,29 +203,45 @@ class _AskScreenState extends State<AskScreen> {
         boxShadow: [BoxShadow(color: color.withValues(alpha: 0.12), blurRadius: 16, offset: const Offset(0, 6))],
       ),
       clipBehavior: Clip.antiAlias,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Container(
-          padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
-          color: color,
-          child: Row(children: [
-            Icon(icon, color: Colors.white, size: 18),
-            const SizedBox(width: 8),
-            Expanded(child: Text(title, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800))),
-            if (badge != null)
-              Text(badge, style: const TextStyle(color: Colors.white70, fontSize: 12, fontFamily: monoFont)),
-          ]),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
-        ),
-      ]),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+            color: color,
+            child: Row(
+              children: [
+                Icon(icon, color: Colors.white, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800),
+                  ),
+                ),
+                if (badge != null)
+                  Text(
+                    badge,
+                    style: const TextStyle(color: Colors.white70, fontSize: 12, fontFamily: monoFont),
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 6, 14, 14),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+          ),
+        ],
+      ),
     );
   }
 
   /// Answer 1: straight from the timeline, ready instantly.
   Widget _engineCard() {
-    final byLabel = {for (final e in appState.events) for (final i in e.items) i.label: i};
+    final byLabel = {
+      for (final e in appState.events)
+        for (final i in e.items) i.label: i,
+    };
     return _panel(
       color: engineColor,
       icon: Icons.functions,
@@ -241,7 +283,7 @@ class _AskScreenState extends State<AskScreen> {
           Text(
             _live.isEmpty
                 ? 'Reading the evidence. On this phone\'s CPU the first words take about 20-40 s; '
-                    'photo descriptions are paused meanwhile.'
+                      'photo descriptions are paused meanwhile.'
                 : _live,
             style: t.bodyLarge?.copyWith(fontStyle: FontStyle.italic, color: Colors.black54),
           ),
@@ -283,17 +325,24 @@ class _AskScreenState extends State<AskScreen> {
         if (removed.isNotEmpty)
           TextButton(
             onPressed: () => setState(() => _showRemoved = !_showRemoved),
-            child: Text('${removed.length} sentence${removed.length == 1 ? '' : 's'} removed (cited nothing)'
-                '${_showRemoved ? ' · hide' : ' · show'}'),
+            child: Text(
+              '${removed.length} sentence${removed.length == 1 ? '' : 's'} removed (cited nothing)'
+              '${_showRemoved ? ' · hide' : ' · show'}',
+            ),
           ),
         if (_showRemoved)
           for (final c in removed)
-            Text(c.claim, style: t.bodyMedium?.copyWith(decoration: TextDecoration.lineThrough, color: Colors.grey)),
+            Text(
+              c.claim,
+              style: t.bodyMedium?.copyWith(decoration: TextDecoration.lineThrough, color: Colors.grey),
+            ),
         if (r.timingsMs.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text('Measured: ${r.timingsMs.entries.map((e) => '${e.key} ${e.value} ms').join(' · ')}',
-                style: t.bodySmall?.copyWith(fontFamily: monoFont)),
+            child: Text(
+              'Measured: ${r.timingsMs.entries.map((e) => '${e.key} ${e.value} ms').join(' · ')}',
+              style: t.bodySmall?.copyWith(fontFamily: monoFont),
+            ),
           ),
         if (r.evidence.isNotEmpty)
           ExpansionTile(
@@ -339,27 +388,34 @@ class _ClaimRow extends StatelessWidget {
         border: Border(left: BorderSide(color: color, width: 4)),
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        StatusChip(status),
-        const SizedBox(height: 6),
-        Text(text, style: t.bodyLarge),
-        if (subText != null) Text(subText!, style: t.bodySmall),
-        if (note != null) Text(note!, style: t.bodySmall),
-        if (cited.isNotEmpty) ...[
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          StatusChip(status),
           const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 4, children: [
-            for (final id in cited)
-              ActionChip(
-                visualDensity: VisualDensity.compact,
-                label: Text(id, style: const TextStyle(fontFamily: monoFont)),
-                onPressed: evidence[id] == null ? null : () => onEvidence(evidence[id]!),
-                avatar: Icon(evidence[id] == null ? Icons.help_outline : Icons.photo, size: 16),
-              ),
-          ]),
+          Text(text, style: t.bodyLarge),
+          if (subText != null) Text(subText!, style: t.bodySmall),
+          if (note != null) Text(note!, style: t.bodySmall),
+          if (cited.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final id in cited)
+                  ActionChip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text(id, style: const TextStyle(fontFamily: monoFont)),
+                    onPressed: evidence[id] == null ? null : () => onEvidence(evidence[id]!),
+                    avatar: Icon(evidence[id] == null ? Icons.help_outline : Icons.photo, size: 16),
+                  ),
+              ],
+            ),
+          ],
+          for (final reason in reasons)
+            Text(reason, style: t.bodySmall?.copyWith(color: status == ClaimStatus.proven ? null : color)),
         ],
-        for (final reason in reasons)
-          Text(reason, style: t.bodySmall?.copyWith(color: status == ClaimStatus.proven ? null : color)),
-      ]),
+      ),
     );
   }
 }

@@ -6,10 +6,12 @@ import 'package:flutter/material.dart';
 /// PROVEN. The level "pours" smoothly when it changes and the surface has
 /// gentle waves. With [animate] false (Reduce Motion) it is a still glass.
 class PourGlass extends StatefulWidget {
-  const PourGlass({super.key, required this.level, required this.animate, this.size = const Size(56, 72)});
+  const PourGlass(
+      {super.key, required this.level, required this.animate, this.size = const Size(56, 72), this.water, this.outline});
   final double level; // 0..1
   final bool animate;
   final Size size;
+  final Color? water, outline; // default: the theme's colours
 
   @override
   State<PourGlass> createState() => _PourGlassState();
@@ -40,8 +42,8 @@ class _PourGlassState extends State<PourGlass> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    final water = Theme.of(context).colorScheme.primary;
-    final outline = Theme.of(context).colorScheme.outline;
+    final water = widget.water ?? Theme.of(context).colorScheme.primary;
+    final outline = widget.outline ?? Theme.of(context).colorScheme.outline;
     return Semantics(
       label: '${(widget.level * 100).round()} percent of events proven',
       child: TweenAnimationBuilder<double>(
