@@ -54,3 +54,20 @@ every feature"). Never edit photo times or locations. Keep faces and private mes
 - Run the Evaluation screen honestly: mark events you know are right or wrong. Never invent numbers.
 - Open Benchmark and run it once so it shows real timings from your phone.
 - Turn Reduce motion OFF so both effects show.
+
+## Short version: a past day, no staging (about 3 minutes)
+
+Use a real past day that already has several cards (pick it with < > in the header: most green counters wins).
+No new photos are needed. Record the phone with Samsung's Screen recorder, airplane mode on.
+
+1. **Problem (15 s)** as above.
+2. **Dashboard (25 s):** the chosen day; counters, glass, day strip (tap a block), scroll for the sunset sky.
+3. **Why panel (30 s):** open the best PROVEN card: photos, masses, Dempster-Shafer steps, belief/plausibility.
+   Then a GUESSED calendar card: "Only a calendar plan. No photo shows it happened."
+4. **Ask (35 s):** "What did I do on <that weekday>?": instant Fact engine box, then the AI box (cut the wait).
+   Tap an [E#] chip. Switch to Kannada or Hindi.
+5. **Contradictions (15 s):** there are none in this real data, so show it honestly: the laptop terminal running
+   `flutter test` (speed and overlap contradiction tests pass), and the guide page that explains the red label.
+6. **Accuracy (20 s):** Evaluation after marking real events honestly; Benchmark run once on the phone.
+7. **Care and privacy (20 s):** Memory quiz, Caregiver PDF, fingerprint lock, "Forget this event", Reduce motion.
+8. **Close (10 s).**
