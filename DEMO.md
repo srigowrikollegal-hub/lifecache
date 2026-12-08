@@ -60,7 +60,8 @@ every feature"). Never edit photo times or locations. Keep faces and private mes
 Use a real past day that already has several cards (pick it with < > in the header: most green counters wins).
 No new photos are needed. Record the phone with Samsung's Screen recorder, airplane mode on.
 
-1. **Problem (15 s)** as above.
+1. **Welcome screen (20 s):** the problem line over the welcome dashboard (real totals, proof glass), then
+   "Open my timeline".
 2. **Dashboard (25 s):** the chosen day; counters, glass, day strip (tap a block), scroll for the sunset sky.
 3. **Why panel (30 s):** open the best PROVEN card: photos, masses, Dempster-Shafer steps, belief/plausibility.
    Then a GUESSED calendar card: "Only a calendar plan. No photo shows it happened."
