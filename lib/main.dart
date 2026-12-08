@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'app_state.dart';
-import 'ui/home_screen.dart';
+import 'ui/welcome_screen.dart';
 import 'ui/lock_screen.dart';
 import 'ui/setup_screen.dart';
 
@@ -57,7 +57,7 @@ class _LifeCacheAppState extends State<LifeCacheApp> {
         builder: (context, _) {
           if (!appState.ready) return const Scaffold(body: Center(child: CircularProgressIndicator()));
           // First launch: offer the one-time model download.
-          return appState.setupDone ? const HomeScreen() : const SetupScreen();
+          return appState.setupDone ? const WelcomeScreen() : const SetupScreen();
         },
       ),
     );

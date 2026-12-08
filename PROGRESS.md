@@ -203,3 +203,7 @@ Models (downloaded once from HuggingFace, then used offline):
 - 7 Dec UI: brighter design. Gradient hero header (greeting, day, proof glass, 3 status counters, day strip),
   coloured quick-action tiles (Ask, Memory quiz, Caregiver PDF, Evaluate, Benchmark), gradient Ask button,
   scene-coloured card icons, colourful guide pages. Not yet checked on the phone (USB not connected).
+- 8 Dec: user asked for a welcome dashboard (app opened straight on the timeline). New WelcomeScreen is the start
+  screen: gradient, tagline, proof glass with the proven share across all days, totals of photos, screenshots and
+  plans (computed from the real timeline), three key points, buttons "Open my timeline", "Ask about a day",
+  "How it works". DEMO.md has a short past-day version. Not yet on the phone (not connected).
